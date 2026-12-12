@@ -187,6 +187,11 @@ type AddressesApi = {
   /** The same as a tree (`@handijitcom/data`'s `TreeNode`), for a picker. */
   tree: (contactId: ContactId) => TreeNode<ContactAddress>[];
   /**
+   * A live location by its id, or null (a removed or unknown one): what another module checks
+   * before it names the location (a work order's `location_id`) and whose card it is.
+   */
+  get: (id: AddressId) => ContactAddress | null;
+  /**
    * Creates or updates a location (`version` required with `id`). The parent is one of the same
    * card's locations and never the location itself or one under it (`INVALID`).
    */

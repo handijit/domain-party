@@ -133,6 +133,10 @@ const createLocationStore = (
   return {
     list: (contactId) => flatten(treeOf(contactId)),
     tree: treeOf,
+    get: (id) => {
+      const row = liveRow(id);
+      return row === undefined ? null : toAddress(row);
+    },
     save,
     remove,
   };

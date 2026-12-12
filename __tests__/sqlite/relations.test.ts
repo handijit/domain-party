@@ -343,6 +343,15 @@ describe("the location tree (servis X8)", () => {
       ["B Blok", [["Daire 12", 1]]],
       ["Yönetim", []],
     ]);
+    expect(store.addresses.get(flat.id)).toMatchObject({
+      id: flat.id,
+      contactId: site.id,
+      parentId: block.id,
+      label: "Daire 12",
+    });
+    expect(
+      store.addresses.get("0193a3c4-7e21-7a3b-9c4d-2f1e0b9a8c79")
+    ).toBeNull();
     expect(store.contacts.detail(site.id)?.addresses.map((a) => a.id)).toEqual([
       block.id,
       flat.id,
@@ -423,6 +432,7 @@ describe("the location tree (servis X8)", () => {
     ).toEqual({ code: "BLOCKED", fields: [] });
     store.addresses.remove(flat.id, flat.version);
     store.addresses.remove(block.id, block.version);
+    expect(store.addresses.get(block.id)).toBeNull();
     expect(store.addresses.list(site.id)).toEqual([]);
     expect(
       refusal(() => store.addresses.remove(block.id, block.version))

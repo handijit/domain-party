@@ -6,6 +6,13 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-12
+
+### Added
+
+- `addresses.get(id)`: a live location by its id, or null for a removed or unknown one, so a
+  module that names a location (a work order's `location_id`) can check it and its card.
+
 ## [1.0.0] - 2026-12-12
 
 First release under the `@handijitcom` scope: previously `@handijit/domain-party` 0.3.4,

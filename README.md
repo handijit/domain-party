@@ -197,7 +197,8 @@ Texts: `PARTY_TEXTS` (Turkish, replaceable). Refusals: `PartyError`, `isPartyErr
 ### Store (`@handijitcom/domain-party/sqlite`)
 
 `createPartyStore(data, options)` returns `contacts`, `persons`, `addresses`, `links`, `tags`,
-`groups`, `notes`, `accounts`, `members`, `ledger` and `imports`. Options: `timeZone` (default
+`groups`, `notes`, `accounts`, `members`, `ledger` and `imports`; `addresses.get(id)` reads one
+live location (null when removed or unknown) for a module that names it. Options: `timeZone` (default
 `Europe/Istanbul`), `kinds` (the host's movement kinds), `cash` (the `CashBridge`), `texts`,
 `isContactInUse` (a reason that stops a removal), `uniqueTaxNumber` (default true), `codes`,
 `hasPermission` (notes that need a permission) and `onContactMerge` (the host moves its own
