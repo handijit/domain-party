@@ -1,0 +1,159 @@
+import { renderDocument } from "@handijitcom/doc-template";
+import { describe, expect, test } from "vitest";
+
+import type { AccountId, StatementDocumentData } from "../../lib/index";
+import {
+  PARTY_TEXTS,
+  STATEMENT_TEMPLATE_KEY,
+  statementDocumentData,
+  statementTemplate,
+} from "../../lib/index";
+import { k, openStore } from "../support/db";
+
+const company = {
+  name: "Han Ticaret",
+  address: "Sanayi Cad. 48\nPendik / İstanbul",
+  taxOffice: "Pendik",
+  taxNumber: "6540012345",
+};
+
+const world = () => {
+  const { store } = openStore();
+  const ada = store.contacts.save({
+    kind: "customer",
+    name: "Ada Gıda Ltd. Şti.",
+    taxOffice: "Kadıköy",
+    taxNumber: "1000031676",
+    address: "Bağdat Cad. 1",
+    district: "Kadıköy",
+    city: "İstanbul",
+  });
+  const account = store.accounts.forContact(ada.id)[0] as { id: AccountId };
+  store.ledger.post({
+    accountId: account.id,
+    date: "2026-11-01",
+    kind: "invoice",
+    side: "debit",
+    amount: k(161_940),
+    reference: "FAT42",
+    description: "Satış",
+  });
+  const collection = store.ledger.post({
+    accountId: account.id,
+    date: "2026-11-05",
+    kind: "collection",
+    side: "credit",
+    amount: k(100_000),
+  });
+  store.ledger.reverse(collection.id);
+  return { store, ada, account: account.id };
+};
+
+const render = (data: StatementDocumentData, template = statementTemplate()) =>
+  renderDocument(template.source, data, { title: "Ekstre", stylesheet: "" });
+
+describe("the statement document", () => {
+  test("is a doc-template template the program renders with the theme's letterhead", () => {
+    const { store, ada, account } = world();
+    expect(statementTemplate()).toMatchObject({
+      key: STATEMENT_TEMPLATE_KEY,
+      name: "Cari hesap ekstresi",
+      kind: "statement",
+      paper: "A4",
+    });
+    const data = statementDocumentData({
+      statement: store.ledger.statement({ accountId: account }),
+      contact: ada,
+      company,
+      printedOn: "2026-11-12",
+      isReconciliation: true,
+    });
+    expect(data.party).toEqual({
+      code: "C00001",
+      name: "Ada Gıda Ltd. Şti.",
+      address: "Bağdat Cad. 1, Kadıköy, İstanbul",
+      taxOffice: "Kadıköy",
+      taxNumber: "1000031676",
+    });
+    expect(
+      data.lines.map((line) => [line.label, line.debit, line.credit])
+    ).toEqual([
+      ["Fatura", 161_940, null],
+      ["Tahsilat", null, 100_000],
+      ["Tahsilat (Ters kayıt)", 100_000, null],
+    ]);
+    const { html, missing } = render(data);
+    expect(missing).toEqual([]);
+    expect(html).toContain("Han Ticaret");
+    expect(html).toContain("Cari hesap ekstresi");
+    expect(html).toContain("1.619,40 TL Borçlu");
+    expect(html).toContain("… – …");
+    expect(html).toContain("01.11.2026");
+    expect(html).toContain("Mutabık değilseniz");
+    expect(html).not.toContain("kurla çevrilmiştir");
+  });
+
+  test("a period, an account of its own, a statement in lira and an empty one", () => {
+    const { store, ada, account } = world();
+    const usd = store.accounts.save({ contactId: ada.id, currency: "USD" });
+    const data = statementDocumentData({
+      statement: {
+        ...store.ledger.statement({ accountId: account, inBase: true }),
+        from: "2026-12-01",
+        to: "2026-12-31",
+        lines: [],
+        closing: k(-500),
+      },
+      contact: ada,
+      account: usd,
+      company,
+      printedOn: "2026-12-31",
+    });
+    expect(data.party.name).toBe("Ada Gıda Ltd. Şti. USD\nAda Gıda Ltd. Şti.");
+    expect(data.document.subtitle).toBe(usd.code);
+    expect(data.currencyNote).toBe("Tüm hareketler TRY karşılığıyla");
+    const { html } = render(data);
+    expect(html).toContain("01.12.2026 – 31.12.2026");
+    expect(html).toContain("Bu dönemde hareket yok.");
+    expect(html).toContain("5,00 TL Alacaklı");
+    expect(html).toContain("kurla çevrilmiştir");
+    expect(html).not.toContain("Mutabık değilseniz");
+    const settled = statementDocumentData({
+      statement: {
+        ...store.ledger.statement({ accountId: account }),
+        closing: k(0),
+      },
+      contact: ada,
+      account: store.accounts.get(account),
+      company,
+      printedOn: "2026-12-31",
+    });
+    expect(settled.closingSide).toBe("Bakiye yok");
+    expect(settled.party.name).toBe("Ada Gıda Ltd. Şti.");
+  });
+
+  test("its headings follow the program's texts and never read as template tags", () => {
+    const texts = {
+      ...PARTY_TEXTS,
+      statement: {
+        ...PARTY_TEXTS.statement,
+        opening: "Devir <{{x}}> & önceki",
+      },
+    };
+    const template = statementTemplate(texts);
+    expect(template.source).toContain("Devir &lt;\\{{x}}&gt; &amp; önceki");
+    const { store, ada, account } = world();
+    const { html, missing } = render(
+      statementDocumentData({
+        statement: store.ledger.statement({ accountId: account }),
+        contact: ada,
+        company,
+        printedOn: "2026-11-12",
+        texts,
+      }),
+      template
+    );
+    expect(missing).toEqual([]);
+    expect(html).toContain("Devir &lt;{{x}}&gt; &amp; önceki");
+  });
+});

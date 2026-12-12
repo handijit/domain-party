@@ -1,0 +1,68 @@
+# Changelog
+
+All notable changes to this package are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package follows
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [1.0.0] - 2026-12-12
+
+First release under the `@handijitcom` scope: previously `@handijit/domain-party` 0.3.4,
+unpublished and used by no program, so the owner's decisions of 12 December 2026 are taken here
+instead of in a later major: the service engine's revised `party` module, English names and
+polymorphic types, the data contract's refusal codes, the sort columns, the lock over a card's
+tags and one schema step. The four entries are the same (`@handijitcom/domain-party`, `/sqlite`,
+`/react`, `/testing`). An archive build (with its archive peers) and this one were run side by
+side on 111,600 random calls of the pure functions and 40 random worlds of 250 store steps on
+SQLite (9,586 steps, ids and instants named by their order); they differ only where listed below.
+
+### Changed
+
+- Needs `@handijitcom/data` 2.1: the contact import's undo steps name contacts by their UUIDv7.
+- **Renamed** to `@handijitcom/domain-party`; the entries import each other by the new name. The
+  `Cari*` and `CARI_*` names are `Party*` and `PARTY_*`; `CariHizmeti` is `LedgerService` and
+  `CariPostingInput` is `PostingInput` ([the README's table](./README.md#migrating-from-handijitdomain-party)).
+- **Tables** are `party_*` and the module is `party` (`party_schema`); record types are `party.*`,
+  a location is `party.location`, a cash entry's source is `treasury.movement`.
+- **Refusals carry the data contract's codes** (§10) and name themselves in `details.reason`
+  (`PartyRefusal`): `RISK_LIMIT` is `BLOCKED`; the old `CONFLICT` is `BLOCKED` (movements,
+  sub-accounts, a location's people or children, a group in use, the host's reason, a merge below
+  the duplicate), `WRONG_STATUS` (a reversed movement, a reversal, an exchange difference, an ended
+  person) or `CONFLICT` (a source posted with other values). The sentences are the same.
+- **Lists sort by sort-key columns** (`name_sort`, `code_sort`, `city_sort`, `@handijitcom/tr`'s
+  `sortKeyTr`) in SQL instead of reading every row and sorting it in memory.
+- **One schema step** (`PARTY_SCHEMA_SQL`, version 1): the 0.3 second step's columns are in it.
+- **Tag tones** are `@handijitcom/ui` 3's badge tones (`neutral`, `ink`, `danger`, `info`); the
+  screens use ui 3 components and its tokens; the classes are `hd-party-*`.
+- Dates in the screens use app-kit's `formatDay`; a sheet's `dd.MM.yyyy` day is read with
+  `@handijitcom/tr`'s `parseDateTr`; calendar arithmetic comes from `@handijitcom/date`.
+
+### Added
+
+- `corporate` among the parent-account and bond kinds, `corporate`, `fleet` and `insurance` among
+  the account kinds (the service engine's K8 and E2), `home` and `workplace` among the location
+  kinds.
+- `partyError`, `invalidFields`, `PARTY_REFUSAL_CODES`, `PARTY_RECORD_TYPES.location`.
+- **The statement as a shared document** (D25, D26, D29): `statementTemplate(texts?)`, a
+  `@handijitcom/doc-template` template definition on `@handijitcom/document-theme`'s classes
+  (letterhead, field boxes, line table, totals), `statementDocumentData` (the data it reads, the
+  program's company in the letterhead, D30) and `STATEMENT_TEMPLATE_KEY`. Both packages are
+  optional peers (types only).
+
+### Fixed
+
+- A change of a card's tags alone moves the card's `version` (`parts_changes`), so a screen
+  holding the old version is refused instead of overwriting it.
+- The contact list sorted by balance or creation time counted 0 rows past its last page.
+- A movement whose due date would pass the year 9999 threw a `RangeError` (and stopped an opening
+  import) instead of refusing the date.
+
+### Removed
+
+- `StatementDocument` (react) and `statementPrintHtml` with their own print style: the program
+  renders `statementTemplate` like its other documents.
+- `dealer` among the parent-account and bond kinds (K8: there is no dealer type).
+- `copyLegacyContacts` (moving a 1.x program's contacts: no program keeps such files) and the
+  second schema step.
+- The `program-tools` contract step and the e2e tests.

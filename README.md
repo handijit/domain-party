@@ -1,0 +1,322 @@
+# @handijitcom/domain-party
+
+> Formerly `@handijit/domain-party` 0.3.4 (unpublished); see [Migrating](#migrating-from-handijitdomain-party).
+
+[![npm version](https://img.shields.io/npm/v/@handijitcom/domain-party.svg)](https://www.npmjs.com/package/@handijitcom/domain-party)
+[![npm downloads](https://img.shields.io/npm/dm/@handijitcom/domain-party.svg)](https://www.npmjs.com/package/@handijitcom/domain-party)
+[![license](https://img.shields.io/npm/l/@handijitcom/domain-party.svg)](./LICENSE)
+
+Contacts, accounts and the receivables and payables ledger (cari hesap) for Han Dijit's desktop
+programs (the service engine's `party` module and its `billing` ledger), in plain TypeScript on
+`@handijitcom/data`'s contract layer: customer and supplier **cards** with VKN/TCKN checks,
+e-document labels, an E.164 phone index for **caller lookup** and **duplicate suggestions** and a
+**merge**; **parent accounts** (site management, chain, fleet, corporate); a **location
+tree** (`party.location`) whose nodes a contact person may stand for; **contact people** over time
+with a hand-over; bonds between contacts; groups, tags, notes and payment promises; **accounts**
+(`party.account`) in one currency each, with due rule, credit limit, risk action and members; and
+a debit/credit **ledger** written through one service face (`LedgerService.post`) with open-item
+matching, exchange differences, a cash bridge, derived balances that rebuild, statements, aging,
+due lists, credit limits and payment behaviour. The statement is a `@handijitcom/doc-template`
+template with its data, printed like every other document of the program. Import and export
+mappings and React screens on
+`@handijitcom/ui` 3 come with it.
+
+- **On the data contract.** Every table is declared with its class (`defineTable`), keyed by
+  UUIDv7, with `version` (the optimistic lock), ISO 8601 times and soft deletes, written through
+  data's record store and journal; ledger rows are only added. Amounts are `@handijitcom/decimal`'s
+  scaled integers, currencies `@handijitcom/tr-codes` codes. Lists sort by `<field>_sort` columns
+  (`@handijitcom/tr`'s `sortKeyTr`) and search data's folded `search` column. A change of a card's
+  tags moves the card's `version`. One schema step.
+- **Peers only**: `@handijitcom/app-kit`, `data` (2.1 or newer), `date`, `decimal`, `tr`,
+  `tr-codes`; the statement's template types come from `@handijitcom/doc-template` and
+  `@handijitcom/document-theme` (optional peers); the react
+  entry adds React 19, `@handijitcom/ui` 3 and `react-bootstrap-icons` (app-kit's screens).
+- **Four entries by environment**: `@handijitcom/domain-party` (pure rules, texts, refusals,
+  import fields, export tables), `/sqlite` (tables, migration, the store over the host's data
+  context; no Node import of its own), `/react` (list, card, editor, ledger table, statement) and
+  `/testing` (an in-memory cash bridge).
+- **No network**: a taxpayer lookup or an exchange rate comes from the host and is recorded here.
+- **Tested**: 197 tests, 100 % statements, branches, functions and lines, on real in-memory
+  SQLite; every screen scanned by axe in both themes; the packed tarball installed and run as ES
+  module and CommonJS.
+
+## Table of contents
+
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Quick start](#quick-start)
+- [When to use it](#when-to-use-it)
+- [Concepts](#concepts)
+- [API reference](#api-reference)
+- [Tables](#tables)
+- [Errors](#errors)
+- [Migrating from @handijit/domain-party](#migrating-from-handijitdomain-party)
+- [Bundle size](#bundle-size)
+- [Contributing](#contributing)
+- [License](#license)
+
+## Requirements
+
+- Node.js 24 or newer (`node:sqlite`), or Electron's utility process.
+- The host opens the database, runs `migrateDataTables` and `migratePartySchema` in its migration
+  chain, and passes `@handijitcom/data`'s context to the store.
+
+| Entry                               | Needs                                                               |
+| ----------------------------------- | ------------------------------------------------------------------- |
+| `@handijitcom/domain-party`         | `@handijitcom/app-kit`, `data`, `date`, `decimal`, `tr`, `tr-codes` |
+| `@handijitcom/domain-party/sqlite`  | the same, on a `node:sqlite` connection                             |
+| `@handijitcom/domain-party/react`   | the same, `react` 19, `@handijitcom/ui` 3, `react-bootstrap-icons`  |
+| `@handijitcom/domain-party/testing` | `@handijitcom/data`, `decimal`, `tr-codes`                          |
+
+## Installation
+
+```sh
+npm install @handijitcom/domain-party @handijitcom/app-kit @handijitcom/data @handijitcom/date \
+  @handijitcom/decimal @handijitcom/tr @handijitcom/tr-codes
+```
+
+The screens also need `react`, `react-dom`, `@handijitcom/ui` and `react-bootstrap-icons`; import
+`@handijitcom/domain-party/styles.css` after ui's and app-kit's stylesheets.
+
+## Quick start
+
+```ts
+import { openDatabase } from "@handijitcom/data/node";
+import { createDataContext, migrateDataTables } from "@handijitcom/data/sqlite";
+import { asKurus } from "@handijitcom/decimal";
+import {
+  createPartyStore,
+  migratePartySchema,
+} from "@handijitcom/domain-party/sqlite";
+
+const db = openDatabase({
+  path: "firma.db",
+  migrations: [
+    {
+      version: 1,
+      name: "party",
+      up: (raw) => {
+        migrateDataTables(raw);
+        migratePartySchema(raw);
+      },
+    },
+  ],
+});
+const data = createDataContext(db.raw, {
+  transaction: db.transaction,
+  actor: () => userId,
+});
+const party = createPartyStore(data, { cash }); // cash: the treasury module's CashBridge
+
+const ada = party.contacts.save({
+  kind: "customer",
+  name: "Ada Gıda Ltd. Şti.",
+  taxNumber: "1000031676",
+  taxOffice: "Kadıköy",
+  city: "İstanbul",
+  dueRule: { kind: "days", days: 30 },
+  creditLimit: asKurus(5_000_000),
+}); // C00001, with a TRY account
+const [account] = party.accounts.forContact(ada.id);
+
+party.ledger.post({
+  accountId: account.id,
+  date: "2026-11-01",
+  kind: "invoice",
+  side: "debit",
+  amount: asKurus(161_940),
+  sourceType: "commercialdocument.document",
+  sourceId: invoiceId,
+  reference: "FAT2026000000042",
+});
+party.ledger.balance(account.id, { asOf: "2026-11-12" }); // { balance: 161940, overdueDebit: 0, … }
+party.ledger.collect({
+  accountId: account.id,
+  date: "2026-11-20",
+  amount: asKurus(100_000),
+  cashAccountId: "kasa-1",
+}); // the cash entry, a credit and its matches, in one transaction
+```
+
+Caller lookup and duplicates: `party.contacts.findByPhone("0532 123 45 67")` finds cards and
+contact people by their E.164 number; `suggestDuplicates({ name, taxNumber, phone, email })` names
+the likely twins and why; `contacts.merge({ keepId, mergeId, mergeVersion })` moves everything of
+the duplicate onto the card that stays (data's `mergeRecords`, `data_merge_map`).
+
+## When to use it
+
+Use it for any Han Dijit program that keeps customers, suppliers or members with a balance: the
+service engine's `party` and `billing` modules, the commercial documents and the treasury post to
+its ledger. It keeps no stock, prices or documents of its own; those packages name its records
+(`party.account`, `party.location`) in their polymorphic references.
+
+## Concepts
+
+- **Card (`party_contact`)**: a company or a person with its tax number (VKN 10 digits, TCKN 11,
+  `11111111111` for an unknown citizen), phone (`phone_e164` via `@handijitcom/tr`'s
+  `normalizePhone`), e-invoice status and labels, the defaults of its new accounts, roles, a
+  lifecycle, person and card numbers. Codes come from data's sequence (`C00001`).
+- **Parent account**: `parentId` and `parentKind` (`site-management`, `chain`, `fleet`,
+  `corporate`, `other`); the tree never makes a cycle. `subAccounts` and `ancestors`
+  walk it. Bonds between cards (`party_contact_link`) carry the same kinds as link kinds, with a
+  period and whether the related card is notified.
+- **Location (`party_contact_address`, `party.location`)**: a tree of a card's places with a kind
+  (`home`, `workplace`, `building`, `flat`, `area`, `branch`, `warehouse`, `other` or a host's
+  code), coordinates and an access note. A **contact person** may stand for one location
+  (`location_id`); a location with people or children is not removed.
+- **Contact person**: a name, title, phone and channel for a period (`startsOn`, `endsOn`);
+  `persons.replace` ends one and starts the next on a day.
+- **Account (`party_account`, `party.account`)**: one currency; its own due rule, credit limit,
+  risk action (`warn`, `approve`, `block`), kind (`person`, `family`, `household`, `company`,
+  `unit`, `corporate`, `fleet`, `insurance`) and members answerable for its debt.
+- **Ledger**: `party_movement` and `party_allocation` are only added to; a reversal is a new row.
+  A source (`sourceType`, `sourceId`) is posted once. Matching another currency at another rate
+  posts the exchange difference. `party_balance`, `party_open_item` and `party_payment_stat` are
+  derived and rebuild (`rebuildBalances`, `rebuildPaymentStats`).
+
+## API reference
+
+### Pure entry (`@handijitcom/domain-party`)
+
+Texts: `PARTY_TEXTS` (Turkish, replaceable). Refusals: `PartyError`, `isPartyError`,
+`partyError`, `invalidFields`, `PARTY_REFUSAL_CODES`. Rules: `validateContact`,
+`validateAccount`, `checkTaxNumber`, `isValidEDocumentAlias`, `computeDueDate`, `isValidDueRule`,
+`planAllocation`, `ageItems`, `agingBucketOf`, `agingBucketLabels`, `isValidAgingBuckets`,
+`buildStatement`, `weightedAverageDays`, `normalizeCoordinates`, `isCurrentOn`, `lifecycleStatus`,
+`parseContactKind`, `parseContactRole`, `isLanguageCode`, `isParentKind`, `isMovementKindName`,
+`isCustomerKind`, `isSupplierKind`. Labels: `dueRuleLabel`, `movementKindLabel`, `movementLabel`,
+`memberRoleLabel`, `linkKindLabel`, `parentKindLabel`. Sheets: `CONTACT_IMPORT_FIELDS`,
+`OPENING_IMPORT_FIELDS`, `cellText`, `cellAmount`, `cellInteger`, `cellDay`, `cellRate`,
+`contactsTable`, `statementTable`, `agingTable`. The statement document: `statementTemplate`,
+`statementDocumentData`, `STATEMENT_TEMPLATE_KEY`. Lists: `CONTACT_KINDS`,
+`PARENT_KINDS`, `LINK_KINDS`, `LOCATION_KINDS`, `ACCOUNT_KINDS`, `MEMBER_ROLES`,
+`MOVEMENT_KINDS`, `SETTLING_KINDS`, `CONTACT_ROLES`, `LIFECYCLES`, `TAX_PROFILES`,
+`NOTE_CHANNELS`, `PARTY_RECORD_TYPES`, `DEFAULT_AGING_BUCKETS`, `CONTACT_FIELD_LIMITS`,
+`ACCOUNT_FIELD_LIMITS`, `UNKNOWN_TCKN`.
+
+### Store (`@handijitcom/domain-party/sqlite`)
+
+`createPartyStore(data, options)` returns `contacts`, `persons`, `addresses`, `links`, `tags`,
+`groups`, `notes`, `accounts`, `members`, `ledger` and `imports`. Options: `timeZone` (default
+`Europe/Istanbul`), `kinds` (the host's movement kinds), `cash` (the `CashBridge`), `texts`,
+`isContactInUse` (a reason that stops a removal), `uniqueTaxNumber` (default true), `codes`,
+`hasPermission` (notes that need a permission) and `onContactMerge` (the host moves its own
+references inside the merge's transaction). Also `migratePartySchema`, `partySchemaVersion`,
+`PARTY_SCHEMA_SQL`, `PARTY_SCHEMA_STEPS`, `PARTY_SCHEMA_VERSION`, `PARTY_TABLES`, `PARTY_MODULE`.
+
+The ledger's service face (`LedgerService`) is what other modules call in their own transaction:
+`post`, `reverse`, `allocate`, `autoAllocate`, `findBySource`, `get`, `account`, `balance`,
+`statement`, `aging`, `dueItems`, `rebuildBalances`. The store adds `postOpening`, `movements`,
+`openItems`, `unallocate`, `allocations`, `collect`, `pay`, `contactBalances`, `balanceReport`,
+`checkRisk`, `assertRisk`, `paymentStats`, `paymentStatsMany`, `rebuildPaymentStats`,
+`previewAllocation`, `reallocate` and `settlements`.
+
+`imports.contacts` and `imports.openings` plug into data's import pipeline (`process`, `undo`,
+`fields`; its steps name contacts by their UUIDv7, which data 2.1 takes): a preview runs inside
+the pipeline's transaction and is rolled back.
+
+### Screens (`@handijitcom/domain-party/react`)
+
+`ContactList`, `ContactCard`, `ContactForm`, `LedgerTable`, `Amount`, `PartyTextsProvider`,
+`usePartyTexts`. Built on `@handijitcom/ui` 3 components and app-kit's `VirtualTable`; the
+stylesheet uses ui's design tokens only.
+
+### The statement document
+
+Every document of a program comes from the shared mechanism (D25, D26, D29): this package gives
+the template and the data, the program renders and prints them.
+
+```ts
+import {
+  STATEMENT_TEMPLATE_KEY,
+  statementDocumentData,
+  statementTemplate,
+} from "@handijitcom/domain-party";
+
+templates.install([statementTemplate(), ...programTemplates]); // the program's template store
+const printed = templates.render(
+  STATEMENT_TEMPLATE_KEY,
+  statementDocumentData({
+    statement,
+    contact,
+    account,
+    company,
+    printedOn,
+    isReconciliation,
+  }),
+  { title: `Ekstre ${account.code}`, stylesheet }
+);
+```
+
+`company` is the program's own (`data_company`, D30); the theme's letterhead and footer print
+it. `statementTemplate(texts?)` takes its headings from the texts.
+
+### Testing (`@handijitcom/domain-party/testing`)
+
+`createMemoryCashBridge({ ledger?, failWith? })`: a cash module in memory for a program's tests of
+`collect`, `pay` and a reversal through the cash side.
+
+## Tables
+
+| Table                                                    | Class   | Holds                                                                                           |
+| -------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------- |
+| `party_group`, `party_tag`                               | main    | groups and tags (`name_key` unique, `name_sort`)                                                |
+| `party_contact`                                          | main    | cards (`code_key` unique, `name_sort`, `code_sort`, `city_sort`, `phone_e164`, `parts_changes`) |
+| `party_contact_person`                                   | main    | contact people for a period, `location_id`                                                      |
+| `party_contact_address`                                  | main    | the location tree (`party.location`), `kind`                                                    |
+| `party_contact_link`                                     | main    | bonds between cards for a period                                                                |
+| `party_contact_tag`                                      | main    | a card's tags                                                                                   |
+| `party_note`                                             | main    | notes, talks and payment promises                                                               |
+| `party_account`, `party_account_member`                  | main    | accounts (`code_key` unique, `code_sort`) and members                                           |
+| `party_movement`, `party_allocation`                     | ledger  | movements and matches (`reversed_by` is the bond column)                                        |
+| `party_balance`, `party_open_item`, `party_payment_stat` | derived | rebuilt, never synced                                                                           |
+
+## Errors
+
+Every refusal is a `PartyError` (data's `ServiceError`) with a Turkish sentence, an ORTAK §10 code
+and `details.reason`:
+
+| Code           | When                                                                                                                                |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `INVALID`      | an input to correct (`fields`), a merge with itself, a mismatched allocation                                                        |
+| `NOT_FOUND`    | the record does not exist (any more)                                                                                                |
+| `CONFLICT`     | a source already posted with other values                                                                                           |
+| `WRONG_STATUS` | a reversed movement, a reversal reversed, an exchange difference alone, a person whose duty ended                                   |
+| `BLOCKED`      | movements, sub-accounts, a location's people or children, a group in use, the host's reason, a credit limit with the `block` action |
+
+A stale `version` is data's `VERSION_CONFLICT`.
+
+## Migrating from @handijit/domain-party
+
+The archive package was never published to a program, so 1.0.0 takes these changes at once:
+
+| 0.3.4                                                              | 1.0.0                                                                         |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| `@handijit/domain-party`                                           | `@handijitcom/domain-party`                                                   |
+| `cari_*` tables, module `cari`                                     | `party_*` tables, module `party`; one schema step                             |
+| `cari.*` record types, `kasa.movement`                             | `party.*` (and `party.location`), `treasury.movement`                         |
+| `CariError`, `isCariError`, `CariErrorCode`                        | `PartyError`, `isPartyError`, `PartyErrorCode`                                |
+| `RISK_LIMIT`; `CONFLICT` for every state                           | `BLOCKED`; `CONFLICT`, `WRONG_STATUS`, `BLOCKED` by reason                    |
+| `CARI_TEXTS`, `CariTextsProvider`, `useCariTexts`                  | `PARTY_TEXTS`, `PartyTextsProvider`, `usePartyTexts`                          |
+| `CariHizmeti`, `CariPostingInput`                                  | `LedgerService`, `PostingInput`                                               |
+| `createCariStore`, `migrateCariSchema`, `cariSchemaVersion`        | `createPartyStore`, `migratePartySchema`, `partySchemaVersion`                |
+| `CARI_TABLES`, `CARI_MODULE`, `CARI_SCHEMA_*`, `CARI_RECORD_TYPES` | `PARTY_TABLES`, `PARTY_MODULE`, `PARTY_SCHEMA_*`, `PARTY_RECORD_TYPES`        |
+| tag tones `success`, `warning`, `highlight`                        | ui 3's `neutral`, `ink`, `danger`, `info`                                     |
+| `hd-cari-*` classes                                                | `hd-party-*`                                                                  |
+| `StatementDocument`, `statementPrintHtml` (own print style)        | `statementTemplate` + `statementDocumentData` for `@handijitcom/doc-template` |
+| parent and link kind `dealer`                                      | removed (K8: no dealer type)                                                  |
+| `copyLegacyContacts`                                               | removed (no program keeps old files)                                          |
+
+## Bundle size
+
+Gzip, unminified ESM: about 20.6 kB pure, 39.1 kB `sqlite`, 7.7 kB `react`, 0.9 kB `testing`,
+1.2 kB stylesheet (`npm run size` holds each to a budget).
+
+## Contributing
+
+`npm run verify` runs lint (with Prettier), the architecture check, the type check, the tests with
+coverage, the build, the build check, the size budgets, publint, attw and the smoke test.
+
+## License
+
+MIT © Han Dijit

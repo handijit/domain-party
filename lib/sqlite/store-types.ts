@@ -1,0 +1,378 @@
+import type { Kurus } from "@handijitcom/decimal";
+import type {
+  ContactId,
+  AccountListQuery,
+  AccountListRow,
+  AccountId,
+  Account,
+  AccountInput,
+  ContactAddress,
+  ContactAddressInput,
+  AddressId,
+  AutoAllocateRule,
+  MovementSide,
+  ContactListQuery,
+  ContactListResult,
+  Contact,
+  ContactDetail,
+  ContactInput,
+  PhoneMatch,
+  DuplicateQuery,
+  DuplicateSuggestion,
+  ContactMergeInput,
+  ContactMergeResult,
+  PeriodQuery,
+  ContactPerson,
+  ContactPersonInput,
+  PersonId,
+  PersonReplaceInput,
+  ContactLinkRow,
+  LinkId,
+  ContactLink,
+  ContactLinkInput,
+  Tag,
+  TagId,
+  TagTone,
+  ContactGroup,
+  GroupId,
+  ContactNote,
+  NoteChannel,
+  NoteId,
+  PromiseQuery,
+  PromiseRow,
+  AccountMember,
+  AccountMemberInput,
+  AccountMemberId,
+  LedgerService,
+  PostingInput,
+  Movement,
+  OpeningInput,
+  MovementQuery,
+  AllocationId,
+  Allocation,
+  MovementId,
+  CashMovementInput,
+  CashMovementResult,
+  Balance,
+  BalanceReportQuery,
+  BalanceReportRow,
+  RiskInput,
+  RiskCheck,
+  PaymentStatsOptions,
+  PaymentStats,
+  PaymentStatsRow,
+  RebuildResult,
+  AllocationPreview,
+  AllocationTarget,
+  SettlementQuery,
+  SettlementResult,
+} from "@handijitcom/domain-party";
+import type { TreeNode } from "@handijitcom/data";
+
+type EInvoiceStatusInput = {
+  status: Contact["eInvoiceStatus"];
+  /** The e-Fatura mailbox label found; left out: unchanged. */
+  alias?: string;
+  /** The e-İrsaliye mailbox label found; left out: unchanged. */
+  despatchAlias?: string;
+};
+/** The match `contacts.findOrCreate` reports. */
+type FindOrCreateResult = {
+  contact: Contact;
+  created: boolean;
+};
+/** What `notes.add` takes. */
+type NoteInput = {
+  contactId: ContactId;
+  text: string;
+  /** `YYYY-MM-DD` of a payment promise, or null. */
+  promiseDate?: string | null;
+  /** The promised amount in `currency`'s minor unit, or null. */
+  promiseAmount?: Kurus | null;
+  /** The currency of the promise. Default the contact's currency. */
+  currency?: string;
+  /** The author (an `access` user id). Default the signed-in user. */
+  userId?: string | null;
+  /** How the note was taken (a talk's channel). Default empty: a plain note. */
+  channel?: NoteChannel;
+  /** What came of the talk. */
+  outcome?: string;
+  /**
+   * The permission key a viewer needs to see the note (`people.guidance`); default empty:
+   * everyone who sees the contact.
+   */
+  permission?: string;
+};
+/** What `persons.replace` did: the person whose role ended and the one who took it over. */
+type PersonReplaceResult = {
+  ended: ContactPerson;
+  person: ContactPerson;
+};
+/** What `ledger.previewAllocation` takes besides the account and the amount. */
+type AllocationPreviewRule = Omit<AutoAllocateRule, "movementId"> & {
+  /** The side of the items the amount closes; default `debit` (a collection closes debits). */
+  side?: MovementSide;
+};
+/** Contact cards. Every write is journaled by `@handijitcom/data`. */
+type ContactsApi = {
+  /** A page of live contacts with the lira value of their balances. */
+  list: (query?: ContactListQuery) => ContactListResult;
+  get: (id: ContactId) => Contact | null;
+  /** The card with its parent account, people, locations, bonds and accounts. */
+  detail: (id: ContactId) => ContactDetail | null;
+  /**
+   * Creates or updates a card (`version` required with `id`); a new card gets an account in its
+   * currency unless `openAccount` is false. Throws `PartyError` `INVALID` with the fields, or
+   * data's `VERSION_CONFLICT` when the card changed meanwhile.
+   */
+  save: (input: ContactInput) => Contact;
+  /**
+   * Soft-deletes a card whose accounts have no movement, that is no other card's parent account
+   * and that the host does not refer to (`CONFLICT` otherwise), with its accounts, its
+   * memberships and its bonds (both sides).
+   */
+  remove: (id: ContactId, version: number) => void;
+  /** The cards whose parent account this is (a chain's branches), in Turkish order. */
+  subAccounts: (id: ContactId) => Contact[];
+  /** The parent accounts above the card, the top one first (empty without a parent). */
+  ancestors: (id: ContactId) => Contact[];
+  /** Every live card with this VKN/TCKN (an incoming e-invoice's sender), active ones first. */
+  findByTaxNumber: (taxNumber: string) => Contact[];
+  /** Caller recognition: the cards and people whose phone is this number (E.164). */
+  findByPhone: (phone: string) => PhoneMatch[];
+  /**
+   * Cards that may be the one being entered again: same person number, tax number, phone, name
+   * with birth date, e-mail or title.
+   */
+  suggestDuplicates: (query: DuplicateQuery) => DuplicateSuggestion[];
+  /** The live card whose card number, else whose QR code, is this text (a card reader), or null. */
+  findByCard: (value: string) => Contact | null;
+  /**
+   * Merges a duplicate into the card that stays (mükerrer birleştirme, data's `mergeRecords`):
+   * its accounts with their ledgers, people, locations, notes, tags, memberships, bonds and sub
+   * accounts move over (a bond or membership that would repeat or point at the card itself is
+   * removed), the host moves its own references (`onContactMerge`), the duplicate is
+   * soft-deleted and `data_merge_map` records it. Refused when the card that stays is below the
+   * duplicate (`CONFLICT`); a stale `mergeVersion` is data's `VERSION_CONFLICT`. Not undone.
+   */
+  merge: (input: ContactMergeInput) => ContactMergeResult;
+  /** The card the input names by code, tax number or exact title, or a new one from it. */
+  findOrCreate: (input: ContactInput) => FindOrCreateResult;
+  /** Records a taxpayer lookup's answer (the host asks the e-document connector). */
+  setEInvoiceStatus: (id: ContactId, input: EInvoiceStatusInput) => Contact;
+  /** The code the next new card gets (`C00042`), without taking it. */
+  peekCode: () => string;
+};
+/** A card's people, with the period each holds the role. */
+type PersonsApi = {
+  /** In the order added; with `asOf`, only those in the role that day. */
+  list: (contactId: ContactId, query?: PeriodQuery) => ContactPerson[];
+  save: (input: ContactPersonInput) => ContactPerson;
+  remove: (id: PersonId, version: number) => void;
+  /**
+   * Hands a person's role to another from `on` (yönetici değişimi): the person's period ends the
+   * day before, and the new one starts on `on` with the same title, location and flags unless
+   * the input gives its own. The host raises its event (`party.contact_person.replaced`).
+   */
+  replace: (
+    id: PersonId,
+    version: number,
+    input: PersonReplaceInput
+  ) => PersonReplaceResult;
+};
+/** A card's locations (lokasyon ağacı): further addresses, each under another or at the top. */
+type AddressesApi = {
+  /** In the tree's order: each location followed by those under it, siblings as added. */
+  list: (contactId: ContactId) => ContactAddress[];
+  /** The same as a tree (`@handijitcom/data`'s `TreeNode`), for a picker. */
+  tree: (contactId: ContactId) => TreeNode<ContactAddress>[];
+  /**
+   * Creates or updates a location (`version` required with `id`). The parent is one of the same
+   * card's locations and never the location itself or one under it (`INVALID`).
+   */
+  save: (input: ContactAddressInput) => ContactAddress;
+  /** Soft-deletes a location with nothing under it (`CONFLICT` otherwise). */
+  remove: (id: AddressId, version: number) => void;
+};
+/** Bonds between contacts (kişi bağlantısı): guardian, sibling, household, employer … */
+type LinksApi = {
+  /** The bonds on the card (its guardian, its employer), by kind and the other's name. */
+  list: (contactId: ContactId, query?: PeriodQuery) => ContactLinkRow[];
+  /** The bonds that name the card (whose guardian it is, who works for it). */
+  relatedTo: (contactId: ContactId, query?: PeriodQuery) => ContactLinkRow[];
+  get: (id: LinkId) => ContactLink | null;
+  /**
+   * Creates or updates a bond (`version` required with `id`): two different live cards, one
+   * live bond of a kind between them, a period that does not end before it starts.
+   */
+  save: (input: ContactLinkInput) => ContactLink;
+  remove: (id: LinkId, version: number) => void;
+};
+/** Free labels. */
+type TagsApi = {
+  list: () => Tag[];
+  save: (input: {
+    id?: TagId | null;
+    version?: number;
+    name: string;
+    tone?: TagTone;
+  }) => Tag;
+  /** Takes the tag off every card too. */
+  remove: (id: TagId, version: number) => void;
+};
+/** Contact groups. */
+type GroupsApi = {
+  list: () => ContactGroup[];
+  save: (input: {
+    id?: GroupId | null;
+    version?: number;
+    name: string;
+  }) => ContactGroup;
+  /** Refused (`CONFLICT`) while a live card is in the group. */
+  remove: (id: GroupId, version: number) => void;
+};
+/** Dated notes, talks and payment promises. */
+type NotesApi = {
+  /** Newest first; a note with a permission only when `hasPermission` grants it. */
+  list: (contactId: ContactId) => ContactNote[];
+  add: (input: NoteInput) => ContactNote;
+  remove: (id: NoteId, version: number) => void;
+  /**
+   * The payment promises (söz) with what was paid toward each and its state, by promise day:
+   * kept once the paid amount reaches the promise, broken when its day passed short of it.
+   */
+  promises: (query?: PromiseQuery) => PromiseRow[];
+};
+/** Accounts (cari hesap). */
+type AccountsApi = {
+  /** Live accounts with their balances, by the contact's name and the account's code. */
+  list: (query?: AccountListQuery) => {
+    rows: AccountListRow[];
+    total: number;
+  };
+  get: (id: AccountId) => Account | null;
+  /** A contact's live accounts, oldest first. */
+  forContact: (contactId: ContactId) => Account[];
+  /**
+   * The contact's live account in `currency` (its oldest), or a new one with the contact's
+   * defaults: what a document or an import posts to.
+   */
+  ensure: (contactId: ContactId, currency?: string) => Account;
+  /**
+   * Opens or changes an account (`version` required with `id`). The contact cannot change, nor
+   * the currency once the account has a movement.
+   */
+  save: (input: AccountInput) => Account;
+  /** Soft-deletes an account without movements (`CONFLICT` otherwise). */
+  remove: (id: AccountId, version: number) => void;
+};
+/** The members of accounts: others answerable for an account's debt. */
+type MembersApi = {
+  /** An account's live members. */
+  list: (accountId: AccountId) => AccountMember[];
+  /** The live memberships of a contact in others' accounts. */
+  ofContact: (contactId: ContactId) => AccountMember[];
+  save: (input: AccountMemberInput) => AccountMember;
+  remove: (id: AccountMemberId, version: number) => void;
+};
+/** The ledger: the service face other modules call (`LedgerService`) and the screens' reads. */
+type LedgerApi = LedgerService & {
+  post: (input: PostingInput) => Movement;
+  /** Posts an opening balance (devir). */
+  postOpening: (input: OpeningInput) => Movement;
+  movements: (query: MovementQuery) => {
+    rows: Movement[];
+    total: number;
+  };
+  /** An account's open items, oldest due first. */
+  openItems: (query: {
+    accountId: AccountId;
+    side?: MovementSide;
+  }) => Movement[];
+  /**
+   * Takes an allocation back with a reversing row; its exchange difference is reversed too.
+   * Returns the reversing row.
+   */
+  unallocate: (allocationId: AllocationId) => Allocation;
+  /** A movement's live allocations. */
+  allocations: (movementId: MovementId) => Allocation[];
+  /** A collection through the cash bridge: the cash entry, a credit and its matches. */
+  collect: (input: CashMovementInput) => CashMovementResult;
+  /** A payment through the cash bridge: the cash entry, a debit and its matches. */
+  pay: (input: CashMovementInput) => CashMovementResult;
+  /** The balances of every live account of a contact (the contact-level total). */
+  contactBalances: (
+    contactId: ContactId,
+    options?: {
+      asOf?: string;
+    }
+  ) => Balance[];
+  balanceReport: (query?: BalanceReportQuery) => BalanceReportRow[];
+  checkRisk: (accountId: AccountId, input?: RiskInput) => RiskCheck;
+  /** `checkRisk`, throwing `PartyError` `BLOCKED` (`riskExceeded`) when exceeded and the action is `block`. */
+  assertRisk: (accountId: AccountId, input?: RiskInput) => RiskCheck;
+  /**
+   * How the account pays (ödeme davranışı); today's 12-month figures come from the derived
+   * `party_payment_stat`, kept fresh on every ledger write.
+   */
+  paymentStats: (
+    accountId: AccountId,
+    options?: PaymentStatsOptions
+  ) => PaymentStats;
+  /** `paymentStats` of these accounts (default every live one), in the order given. */
+  paymentStatsMany: (
+    query?: PaymentStatsOptions & {
+      accountIds?: readonly AccountId[];
+    }
+  ) => PaymentStatsRow[];
+  /** Recomputes the cached payment figures of these accounts (or all) for today. */
+  rebuildPaymentStats: (accountIds?: readonly AccountId[]) => RebuildResult;
+  /** What `amount` would close under the rule (a collection's proposal), without writing. */
+  previewAllocation: (
+    accountId: AccountId,
+    amount: Kurus,
+    rule?: AllocationPreviewRule
+  ) => AllocationPreview;
+  /**
+   * Takes back a movement's live allocations and matches it again: with the items given (the
+   * user's own choice, elle değiştirme) or by the rule.
+   */
+  reallocate: (
+    movementId: MovementId,
+    plan: readonly AllocationTarget[] | Omit<AutoAllocateRule, "movementId">
+  ) => Allocation[];
+  /** How much of each source's live movement is paid (a plan's installments). */
+  settlements: (query: SettlementQuery) => SettlementResult;
+};
+/** The module's store over the host's data context. */
+type PartyStore = {
+  contacts: ContactsApi;
+  persons: PersonsApi;
+  addresses: AddressesApi;
+  links: LinksApi;
+  tags: TagsApi;
+  groups: GroupsApi;
+  notes: NotesApi;
+  accounts: AccountsApi;
+  members: MembersApi;
+  ledger: LedgerApi;
+};
+
+export type {
+  AccountsApi,
+  AddressesApi,
+  AllocationPreviewRule,
+  PartyStore,
+  ContactsApi,
+  EInvoiceStatusInput,
+  FindOrCreateResult,
+  GroupsApi,
+  LedgerApi,
+  LinksApi,
+  MembersApi,
+  NoteInput,
+  NotesApi,
+  PersonReplaceResult,
+  PersonsApi,
+  TagsApi,
+};

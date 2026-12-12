@@ -1,0 +1,240 @@
+/*
+ * @handijitcom/domain-party: the contact list, card, editor and ledger table. Every colour, space
+ * and type size is a token of @handijitcom/ui (--hd-*). Import once, after
+ * @handijitcom/app-kit/styles.css. The printed statement carries its own styles
+ * (statementPrintHtml), since the print window loads no stylesheet.
+ */
+
+/* ---------------------------------------------------------------- Amounts */
+
+.hd-party-amount {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Owed to us reads as the normal state; owed by us is marked, as accounting screens do. */
+.hd-party-amount--debit {
+  color: var(--hd-text);
+}
+
+.hd-party-amount--credit {
+  color: var(--hd-danger-fg);
+}
+
+/* ---------------------------------------------------------------- List */
+
+.hd-party-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hd-space-3);
+  min-height: 0;
+  height: 100%;
+}
+
+.hd-party-list__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--hd-space-2);
+}
+
+.hd-party-list__toolbar > :first-child {
+  flex: 1 1 240px;
+  max-width: 420px;
+}
+
+.hd-party-list__name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hd-space-2);
+  min-width: 0;
+}
+
+/* ---------------------------------------------------------------- Ledger */
+
+.hd-party-ledger__foot {
+  display: inline-flex;
+  gap: var(--hd-space-4);
+  color: var(--hd-text-2);
+}
+
+/* ---------------------------------------------------------------- Card */
+
+.hd-party-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hd-space-4);
+  min-height: 0;
+}
+
+.hd-party-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--hd-space-3);
+}
+
+.hd-party-card__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--hd-space-2);
+}
+
+.hd-party-card__title h2 {
+  margin: 0;
+  font-size: var(--hd-type-h4-size);
+  font-weight: var(--hd-type-h4-weight);
+  line-height: var(--hd-type-h4-line-height);
+}
+
+.hd-party-card__actions {
+  display: flex;
+  gap: var(--hd-space-2);
+}
+
+.hd-party-card__summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--hd-space-6);
+  padding-top: var(--hd-space-3);
+}
+
+.hd-party-card__facts {
+  display: grid;
+  gap: var(--hd-space-2);
+  margin: 0;
+}
+
+.hd-party-card__row {
+  display: grid;
+  grid-template-columns: minmax(120px, 160px) minmax(0, 1fr);
+  gap: var(--hd-space-3);
+}
+
+.hd-party-card__row dt {
+  color: var(--hd-text-2);
+  font-size: var(--hd-type-small-size);
+}
+
+.hd-party-card__row dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--hd-space-2);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.hd-party-card__balances {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hd-space-3);
+}
+
+.hd-party-card__heading {
+  margin: 0;
+  font-size: var(--hd-type-small-size);
+  font-weight: var(--hd-font-weight-semibold);
+  color: var(--hd-text-2);
+}
+
+.hd-party-card__overdue {
+  color: var(--hd-danger-fg);
+  font-size: var(--hd-type-small-size);
+}
+
+.hd-party-card__muted {
+  color: var(--hd-text-2);
+  font-size: var(--hd-type-small-size);
+}
+
+.hd-party-card__empty {
+  margin: 0;
+  padding: var(--hd-space-4) 0;
+  color: var(--hd-text-2);
+}
+
+.hd-party-card__ledger {
+  display: flex;
+  height: 420px;
+  padding-top: var(--hd-space-3);
+}
+
+.hd-party-card__list {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--hd-space-3);
+  padding-top: var(--hd-space-3);
+}
+
+.hd-party-card__list ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hd-space-2);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hd-party-card__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--hd-space-2);
+  padding: var(--hd-space-2) 0;
+  border-bottom: 1px solid var(--hd-border);
+}
+
+/* A location under another, one step per level of the tree. */
+.hd-party-card__item--depth-1 {
+  padding-inline-start: var(--hd-space-5);
+}
+
+.hd-party-card__item--depth-2 {
+  padding-inline-start: calc(var(--hd-space-5) * 2);
+}
+
+.hd-party-card__item--depth-3 {
+  padding-inline-start: calc(var(--hd-space-5) * 3);
+}
+
+/* ---------------------------------------------------------------- Form */
+
+.hd-party-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hd-space-5);
+}
+
+.hd-party-form__section {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--hd-space-3) var(--hd-space-4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.hd-party-form__section legend {
+  margin-bottom: var(--hd-space-2);
+  padding: 0;
+  font-size: var(--hd-type-small-size);
+  font-weight: var(--hd-font-weight-semibold);
+  color: var(--hd-text-2);
+}
+
+.hd-party-form__tags {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: var(--hd-space-2) var(--hd-space-4);
+}
+
+.hd-party-form__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--hd-space-2);
+}

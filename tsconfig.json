@@ -1,0 +1,19 @@
+{
+  "extends": "@handijitcom/config/tsconfig/library.json",
+  "compilerOptions": {
+    // Node 24 (the engines floor), Electron and every evergreen browser run ES2023 natively;
+    // nothing to downlevel.
+    "target": "ES2023",
+    // The React entry draws into a page. The pure entry is kept off window and document, and the
+    // sqlite entry runs on the connection the program opens; ESLint, dependency-cruiser and
+    // scripts/verify-build.mjs keep each entry in its environment.
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["node"],
+    // One entry reaches another by its published name (section 21), never by a relative path; in
+    // the source tree that name points at the entry's barrel. The build keeps it external.
+    "paths": {
+      "@handijitcom/domain-party": ["./lib/index.ts"],
+      "@handijitcom/domain-party/*": ["./lib/*.ts"]
+    }
+  }
+}
