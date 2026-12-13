@@ -330,64 +330,80 @@ const createContactStore = (
       stores.contactTag.insert({ contact_id: contactId, tag_id: tagId });
   };
 
+  /**
+   * What another live card holds of a card's unique fields (code, tax number when unique,
+   * person and card numbers, QR code), and a group that is gone: the checks a save and a
+   * restore share.
+   */
+  const heldElsewhere = (
+    contact: Pick<
+      Contact,
+      "taxNumber" | "personNo" | "cardNo" | "qrCode" | "groupId"
+    > & { code: string | null },
+    selfId: string | null
+  ): FieldIssue[] => {
+    const more: FieldIssue[] = [];
+    if (contact.code !== null) {
+      const owner = codeOwner(contact.code);
+      if (owner !== undefined && owner !== selfId)
+        more.push({ field: "code", message: errors.codeTaken });
+    }
+    if (
+      ctx.uniqueTaxNumber &&
+      contact.taxNumber !== "" &&
+      contact.taxNumber !== UNKNOWN_TCKN
+    ) {
+      const owner = get<{ id: string; name: string }>(
+        "SELECT id, name FROM party_contact WHERE tax_number = ? AND id IS NOT ? AND deleted_at IS NULL LIMIT 1",
+        contact.taxNumber,
+        selfId
+      );
+      if (owner !== undefined)
+        more.push({
+          field: "taxNumber",
+          message: fillText(errors.taxNumberTaken, { name: owner.name }),
+        });
+    }
+    for (const [field, column, value, message] of [
+      [
+        "personNo",
+        "person_no_key",
+        uniqueKey(contact.personNo),
+        errors.personNoTaken,
+      ],
+      ["cardNo", "card_no", contact.cardNo, errors.cardNoTaken],
+      ["qrCode", "qr_code", contact.qrCode, errors.qrCodeTaken],
+    ] as const) {
+      if (value === "") continue;
+      const owner = get<{ name: string }>(
+        `SELECT name FROM party_contact WHERE ${column} = ? AND id IS NOT ? AND deleted_at IS NULL LIMIT 1`,
+        value,
+        selfId
+      );
+      if (owner !== undefined)
+        more.push({
+          field,
+          message: fillText(message, { name: owner.name }),
+        });
+    }
+    if (
+      contact.groupId !== null &&
+      get(
+        "SELECT 1 AS found FROM party_group WHERE id = ? AND deleted_at IS NULL",
+        contact.groupId
+      ) === undefined
+    )
+      more.push({ field: "groupId", message: errors.groupMissing });
+    return more;
+  };
+
   const save = (input: ContactInput): Contact =>
     ctx.transaction(() => {
       const version = assertVersion("contacts.save", input);
       const existing =
         version === null ? null : requireContact(input.id as ContactId);
       const { contact, issues } = validateContact(input, { existing, texts });
-      const more: FieldIssue[] = [];
-      if (contact.code !== null) {
-        const owner = codeOwner(contact.code);
-        if (owner !== undefined && owner !== existing?.id)
-          more.push({ field: "code", message: errors.codeTaken });
-      }
-      if (
-        ctx.uniqueTaxNumber &&
-        contact.taxNumber !== "" &&
-        contact.taxNumber !== UNKNOWN_TCKN
-      ) {
-        const owner = get<{ id: string; name: string }>(
-          "SELECT id, name FROM party_contact WHERE tax_number = ? AND id IS NOT ? AND deleted_at IS NULL LIMIT 1",
-          contact.taxNumber,
-          existing?.id ?? null
-        );
-        if (owner !== undefined)
-          more.push({
-            field: "taxNumber",
-            message: fillText(errors.taxNumberTaken, { name: owner.name }),
-          });
-      }
-      for (const [field, column, value, message] of [
-        [
-          "personNo",
-          "person_no_key",
-          uniqueKey(contact.personNo),
-          errors.personNoTaken,
-        ],
-        ["cardNo", "card_no", contact.cardNo, errors.cardNoTaken],
-        ["qrCode", "qr_code", contact.qrCode, errors.qrCodeTaken],
-      ] as const) {
-        if (value === "") continue;
-        const owner = get<{ name: string }>(
-          `SELECT name FROM party_contact WHERE ${column} = ? AND id IS NOT ? AND deleted_at IS NULL LIMIT 1`,
-          value,
-          existing?.id ?? null
-        );
-        if (owner !== undefined)
-          more.push({
-            field,
-            message: fillText(message, { name: owner.name }),
-          });
-      }
-      if (
-        contact.groupId !== null &&
-        get(
-          "SELECT 1 AS found FROM party_group WHERE id = ? AND deleted_at IS NULL",
-          contact.groupId
-        ) === undefined
-      )
-        more.push({ field: "groupId", message: errors.groupMissing });
+      const more = heldElsewhere(contact, existing?.id ?? null);
       if (contact.parentId !== null) {
         if (getContact(contact.parentId) === null)
           more.push({ field: "parentId", message: errors.parentMissing });
@@ -454,6 +470,8 @@ const createContactStore = (
         card_no: contact.cardNo,
         qr_code: contact.qrCode,
         birth_date: contact.birthDate,
+        preferred_channel: contact.preferredChannel,
+        source: contact.source,
       };
       const tags =
         contact.tagIds === null
@@ -510,6 +528,9 @@ const createContactStore = (
         throw new PartyError(reason, "BLOCKED", {
           details: { reason: "contactInUse" },
         });
+      // The card goes first: what goes with it is removed after it, so `restore` knows it by
+      // its removal instant (the file's clock only moves forward).
+      stores.contact.remove(id, version);
       for (const link of all<{ id: string; version: number }>(
         "SELECT id, version FROM party_contact_link WHERE (contact_id = ? OR related_id = ?) AND deleted_at IS NULL",
         id,
@@ -523,7 +544,77 @@ const createContactStore = (
         id
       ))
         stores.member.remove(member.id, member.version);
-      stores.contact.remove(id, version);
+    });
+
+  type Removed = { id: string; version: number };
+
+  const restore = (id: ContactId, version: number): Contact =>
+    ctx.transaction(() => {
+      const row = get<ContactRow & { deleted_at: string | null }>(
+        "SELECT * FROM party_contact WHERE id = ?",
+        id
+      );
+      if (row === undefined) throw partyError(texts, "contactNotFound");
+      if (
+        get(
+          "SELECT 1 AS found FROM data_merge_map WHERE table_name = 'party_contact' AND old_id = ? AND deleted_at IS NULL",
+          id
+        ) !== undefined
+      )
+        throw partyError(texts, "contactMerged");
+      // data's refusals (a live card: `NOT_DELETED`, a stale version) come before these checks,
+      // and the checks before the write, which a live twin's unique key would stop.
+      if (row.deleted_at !== null && row.version === version) {
+        const card = contactsOf([row])[0] as Contact;
+        const issues = heldElsewhere(card, id);
+        if (card.parentId !== null && getContact(card.parentId) === null)
+          issues.push({ field: "parentId", message: errors.parentMissing });
+        // An account that comes back with the card must not meet a live one of its code.
+        if (
+          get(
+            `SELECT 1 AS found FROM party_account a WHERE a.contact_id = ? AND a.deleted_at >= ?
+               AND EXISTS (SELECT 1 FROM party_account o
+                 WHERE o.code_key = a.code_key AND o.deleted_at IS NULL)`,
+            id,
+            row.deleted_at
+          ) !== undefined
+        )
+          issues.push({ field: "code", message: errors.accountCodeTaken });
+        if (issues.length > 0) throw invalid(issues);
+      }
+      stores.contact.restore(id, version);
+      const removedAt = row.deleted_at as string;
+      for (const account of all<Removed>(
+        "SELECT id, version FROM party_account WHERE contact_id = ? AND deleted_at >= ?",
+        id,
+        removedAt
+      ))
+        stores.account.restore(account.id, account.version);
+      // Memberships on its accounts or of the card, while both their sides are live.
+      for (const member of all<Removed>(
+        `SELECT m.id, m.version FROM party_account_member m
+         JOIN party_account a ON a.id = m.account_id AND a.deleted_at IS NULL
+         JOIN party_contact c ON c.id = m.contact_id AND c.deleted_at IS NULL
+         WHERE m.deleted_at >= ? AND (m.contact_id = ? OR a.contact_id = ?)`,
+        removedAt,
+        id,
+        id
+      ))
+        stores.member.restore(member.id, member.version);
+      // Bonds whose other card is live and that no live bond of the same kind repeats.
+      for (const link of all<Removed>(
+        `SELECT l.id, l.version FROM party_contact_link l
+         JOIN party_contact c ON c.id = l.contact_id AND c.deleted_at IS NULL
+         JOIN party_contact r ON r.id = l.related_id AND r.deleted_at IS NULL
+         WHERE l.deleted_at >= ? AND (l.contact_id = ? OR l.related_id = ?)
+           AND NOT EXISTS (SELECT 1 FROM party_contact_link o WHERE o.deleted_at IS NULL
+             AND o.contact_id = l.contact_id AND o.related_id = l.related_id AND o.kind = l.kind)`,
+        removedAt,
+        id,
+        id
+      ))
+        stores.link.restore(link.id, link.version);
+      return requireContact(id);
     });
 
   const findByTaxNumber = (taxNumber: string): Contact[] => {
@@ -925,6 +1016,28 @@ const createContactStore = (
       stores.person.remove(id, version);
     });
 
+  const restorePerson = (id: PersonId, version: number): ContactPerson =>
+    ctx.transaction(() => {
+      const row = get<PersonRow>(
+        "SELECT * FROM party_contact_person WHERE id = ?",
+        id
+      );
+      if (row === undefined) throw partyError(texts, "personNotFound");
+      const restored = stores.person.restore(id, version) as PersonRow;
+      requireContact(row.contact_id as ContactId);
+      if (
+        row.location_id !== null &&
+        get(
+          "SELECT 1 AS found FROM party_contact_address WHERE id = ? AND deleted_at IS NULL",
+          row.location_id
+        ) === undefined
+      )
+        throw invalid([
+          { field: "locationId", message: errors.locationMissing },
+        ]);
+      return toPerson(restored);
+    });
+
   // -------------------------------------------------------------------------------- tags ---
   const listTags = (): Tag[] =>
     all<TagRow>(
@@ -1057,6 +1170,7 @@ const createContactStore = (
       detail,
       save,
       remove,
+      restore,
       findByTaxNumber,
       findByPhone,
       suggestDuplicates,
@@ -1072,6 +1186,7 @@ const createContactStore = (
       list: listPersons,
       save: savePerson,
       remove: removePerson,
+      restore: restorePerson,
       replace: replacePerson,
     },
     tags: { list: listTags, save: saveTag, remove: removeTag },

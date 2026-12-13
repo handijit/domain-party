@@ -6,6 +6,32 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-13
+
+### Added
+
+- **Restore** (ORTAK §10 record channels): `contacts.restore`, `addresses.restore` and
+  `persons.restore` take the removed row's `id` and `version` and answer the record; data's
+  `NOT_DELETED` and `VERSION_CONFLICT` hold. A card comes back with the accounts (and their
+  members), memberships and bonds its removal took, each while its other side is live; another
+  live card with its code, tax number, person or card number or QR code, a removed group or
+  parent, or a live account of its code is `INVALID`; a merged duplicate is `WRONG_STATUS`
+  (`contactMerged`). A location needs a live card and parent, a person a live card and location.
+- **The card's preferred channel and source** (service engine 4.2, Hesap):
+  `Contact.preferredChannel` (`phone`, `sms`, `whatsapp`, `email` or empty: the interaction
+  channels of `@handijitcom/domain-communication`; `PREFERRED_CHANNELS`) and `Contact.source`
+  (at most 100 characters), in `validateContact`, the form and the card. The card's tags remain
+  `tagIds` (`party_tag`). Message consent is not stored: it is read from the message add-on's
+  consent record (`ConsentPort`).
+- **Schema step 2** (version 2): `party_contact.preferred_channel` and `party_contact.source`,
+  empty on the cards already saved. Step 1 is unchanged.
+
+### Changed
+
+- `contacts.remove` removes the card before what goes with it (bonds, accounts, memberships), so
+  `restore` knows them by the removal's instant. A card removed by 1.1.0 or earlier comes back
+  alone (its accounts by the undo).
+
 ## [1.1.0] - 2026-12-12
 
 ### Added

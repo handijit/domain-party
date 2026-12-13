@@ -26,7 +26,7 @@ mappings and React screens on
   data's record store and journal; ledger rows are only added. Amounts are `@handijitcom/decimal`'s
   scaled integers, currencies `@handijitcom/tr-codes` codes. Lists sort by `<field>_sort` columns
   (`@handijitcom/tr`'s `sortKeyTr`) and search data's folded `search` column. A change of a card's
-  tags moves the card's `version`. One schema step.
+  tags moves the card's `version`. Schema steps are only added (version 2 since 1.2.0).
 - **Peers only**: `@handijitcom/app-kit`, `data` (2.1 or newer), `date`, `decimal`, `tr`,
   `tr-codes`; the statement's template types come from `@handijitcom/doc-template` and
   `@handijitcom/document-theme` (optional peers); the react
@@ -155,7 +155,18 @@ its ledger. It keeps no stock, prices or documents of its own; those packages na
 - **Card (`party_contact`)**: a company or a person with its tax number (VKN 10 digits, TCKN 11,
   `11111111111` for an unknown citizen), phone (`phone_e164` via `@handijitcom/tr`'s
   `normalizePhone`), e-invoice status and labels, the defaults of its new accounts, roles, a
-  lifecycle, person and card numbers. Codes come from data's sequence (`C00001`).
+  lifecycle, person and card numbers, a preferred channel (`preferredChannel`: `phone`, `sms`,
+  `whatsapp`, `email` or empty, `PREFERRED_CHANNELS`), a source (`source`, where it came from) and
+  tags (`tagIds`, the `party_tag` labels; the list filters by `tagId`). Codes come from data's
+  sequence (`C00001`). **Message consent is not stored here**: the preferred channel is a
+  preference only, and consent is read from the message add-on's consent record through
+  `@handijitcom/domain-communication`'s `ConsentPort` (read-only on the card).
+- **Removal and restore**: a removal is a soft delete. `contacts.restore`, `addresses.restore`
+  and `persons.restore` bring one back (data's rules: a live one is `NOT_DELETED`, a stale
+  `version` `VERSION_CONFLICT`); a card comes back with the accounts, memberships and bonds its
+  removal took, each while its other side is live, and is refused (`INVALID`) when another live
+  card took its code or numbers or its group or parent is gone; a merged duplicate stays merged
+  (`WRONG_STATUS`).
 - **Parent account**: `parentId` and `parentKind` (`site-management`, `chain`, `fleet`,
   `corporate`, `other`); the tree never makes a cycle. `subAccounts` and `ancestors`
   walk it. Bonds between cards (`party_contact_link`) carry the same kinds as link kinds, with a
@@ -191,14 +202,16 @@ Texts: `PARTY_TEXTS` (Turkish, replaceable). Refusals: `PartyError`, `isPartyErr
 `statementDocumentData`, `STATEMENT_TEMPLATE_KEY`. Lists: `CONTACT_KINDS`,
 `PARENT_KINDS`, `LINK_KINDS`, `LOCATION_KINDS`, `ACCOUNT_KINDS`, `MEMBER_ROLES`,
 `MOVEMENT_KINDS`, `SETTLING_KINDS`, `CONTACT_ROLES`, `LIFECYCLES`, `TAX_PROFILES`,
-`NOTE_CHANNELS`, `PARTY_RECORD_TYPES`, `DEFAULT_AGING_BUCKETS`, `CONTACT_FIELD_LIMITS`,
+`NOTE_CHANNELS`, `PREFERRED_CHANNELS`, `PARTY_RECORD_TYPES`, `DEFAULT_AGING_BUCKETS`, `CONTACT_FIELD_LIMITS`,
 `ACCOUNT_FIELD_LIMITS`, `UNKNOWN_TCKN`.
 
 ### Store (`@handijitcom/domain-party/sqlite`)
 
 `createPartyStore(data, options)` returns `contacts`, `persons`, `addresses`, `links`, `tags`,
 `groups`, `notes`, `accounts`, `members`, `ledger` and `imports`; `addresses.get(id)` reads one
-live location (null when removed or unknown) for a module that names it. Options: `timeZone` (default
+live location (null when removed or unknown) for a module that names it; `contacts.restore`,
+`addresses.restore` and `persons.restore` (`(id, version)`, the removed row's version) bring a
+removed one back and answer it. Options: `timeZone` (default
 `Europe/Istanbul`), `kinds` (the host's movement kinds), `cash` (the `CashBridge`), `texts`,
 `isContactInUse` (a reason that stops a removal), `uniqueTaxNumber` (default true), `codes`,
 `hasPermission` (notes that need a permission) and `onContactMerge` (the host moves its own
@@ -282,10 +295,10 @@ and `details.reason`:
 | `INVALID`      | an input to correct (`fields`), a merge with itself, a mismatched allocation                                                        |
 | `NOT_FOUND`    | the record does not exist (any more)                                                                                                |
 | `CONFLICT`     | a source already posted with other values                                                                                           |
-| `WRONG_STATUS` | a reversed movement, a reversal reversed, an exchange difference alone, a person whose duty ended                                   |
+| `WRONG_STATUS` | a reversed movement, a reversal reversed, an exchange difference alone, a person whose duty ended, a merged card's restore          |
 | `BLOCKED`      | movements, sub-accounts, a location's people or children, a group in use, the host's reason, a credit limit with the `block` action |
 
-A stale `version` is data's `VERSION_CONFLICT`.
+A stale `version` is data's `VERSION_CONFLICT`; a restore of a live record is data's `NOT_DELETED`.
 
 ## Migrating from @handijit/domain-party
 

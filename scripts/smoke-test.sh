@@ -49,6 +49,10 @@ try {
 } catch (error) {
   if (!isPartyError(error) || error.code !== "BLOCKED") throw error;
 }
+const bob = party.contacts.save({ kind: "customer", name: "Bob", preferredChannel: "sms" });
+party.contacts.remove(bob.id, bob.version);
+if (party.contacts.restore(bob.id, bob.version + 1).preferredChannel !== "sms" || party.accounts.forContact(bob.id).length !== 1)
+  throw new Error("ESM: a removed contact did not come back");
 console.log("@handijitcom/domain-party, /sqlite, /testing: ESM OK");
 JS
 
@@ -62,7 +66,7 @@ const { createMemoryCashBridge } = require("@handijitcom/domain-party/testing");
 
 if (validateContact({ kind: "customer" }).issues[0].message !== PARTY_TEXTS.errors.nameRequired)
   throw new Error("CJS: the pure entry is broken");
-if (PARTY_SCHEMA_VERSION !== 1 || statementTemplate().key !== "party.statement" || typeof createMemoryCashBridge().record !== "function")
+if (PARTY_SCHEMA_VERSION !== 2 || statementTemplate().key !== "party.statement" || typeof createMemoryCashBridge().record !== "function")
   throw new Error("CJS: the sqlite or testing entry is broken");
 const amount = renderToStaticMarkup(createElement(Amount, { value: -150, currency: "TRY", isSigned: true }));
 if (!amount.includes("hd-party-amount--credit") || typeof ContactCard !== "function")

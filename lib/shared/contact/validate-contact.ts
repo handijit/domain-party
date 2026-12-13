@@ -14,6 +14,7 @@ import {
   isLanguageCode,
   LIFECYCLES,
   lifecycleStatus,
+  PREFERRED_CHANNELS,
   TAX_PROFILES,
 } from "./person-fields";
 import { isParentKind } from "./relations";
@@ -67,6 +68,7 @@ const MAX_LENGTH = {
   personNo: 30,
   cardNo: 40,
   qrCode: 200,
+  source: 100,
 } as const;
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -79,7 +81,7 @@ type TextField = keyof typeof MAX_LENGTH;
  * database: required name, lengths, VKN/TCKN check digits, e-mail, IBAN, mailbox labels,
  * country and currency codes (`@handijitcom/tr-codes`), credit limit, discount, due rule, the
  * parent account's kind, the tax profile, the language, the roles, the lifecycle and the birth
- * date. The store adds the checks that do (unique code, tax number, person and card numbers and
+ * date, the preferred channel. The store adds the checks that do (unique code, tax number, person and card numbers and
  * QR code, group, tags and parent account that exist, no parent cycle). Text is trimmed.
  */
 const validateContact = (
@@ -243,6 +245,12 @@ const validateContact = (
     issues.push({ field: "birthDate", message: errors.dateInvalid });
   }
 
+  const preferredChannel =
+    input.preferredChannel ?? existing?.preferredChannel ?? "";
+  if (!PREFERRED_CHANNELS.includes(preferredChannel)) {
+    issues.push({ field: "preferredChannel", message: errors.channelInvalid });
+  }
+
   // A lifecycle given without a status sets it; a status given wins.
   const status =
     input.status ??
@@ -304,6 +312,8 @@ const validateContact = (
       cardNo: text("cardNo"),
       qrCode: text("qrCode"),
       birthDate,
+      preferredChannel,
+      source: text("source"),
     },
     issues,
   };

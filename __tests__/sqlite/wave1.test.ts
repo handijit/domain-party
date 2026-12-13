@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 
 import { isServiceError } from "@handijitcom/data";
-import { migrateDataTables } from "@handijitcom/data/sqlite";
+import { migrateDataTables, migrateModule } from "@handijitcom/data/sqlite";
 import { describe, expect, test } from "vitest";
 
 import type { AccountId, ContactId, Movement } from "../../lib/index";
@@ -67,14 +67,15 @@ const credit = (
   });
 
 describe("the schema", () => {
-  test("one step makes every table with its defaults; a second run changes nothing", () => {
+  test("the steps make every table with its defaults; a second run changes nothing", () => {
     const db = new DatabaseSync(":memory:");
     migrateDataTables(db);
     expect(partySchemaVersion(db)).toBe(0);
-    expect(migratePartySchema(db)).toEqual({ from: 0, to: 1 });
-    expect(migratePartySchema(db)).toEqual({ from: 1, to: 1 });
-    expect(PARTY_SCHEMA_STEPS).toEqual([PARTY_SCHEMA_SQL]);
-    expect(PARTY_SCHEMA_VERSION).toBe(1);
+    expect(migratePartySchema(db)).toEqual({ from: 0, to: 2 });
+    expect(migratePartySchema(db)).toEqual({ from: 2, to: 2 });
+    expect(PARTY_SCHEMA_STEPS).toHaveLength(2);
+    expect(PARTY_SCHEMA_STEPS[0]).toBe(PARTY_SCHEMA_SQL);
+    expect(PARTY_SCHEMA_VERSION).toBe(2);
     db.exec(
       `INSERT INTO party_contact (id, version, created_at, updated_at, kind, code, code_key, name)
        VALUES ('0193a3c4-7e21-7a3b-9c4d-000000000001', 1, '2026-01-01T00:00:00.000Z',
@@ -83,7 +84,7 @@ describe("the schema", () => {
     expect(
       db
         .prepare(
-          "SELECT name, name_sort, tax_profile, language, roles, lifecycle, person_no, card_no, qr_code, birth_date, parts_changes FROM party_contact"
+          "SELECT name, name_sort, tax_profile, language, roles, lifecycle, person_no, card_no, qr_code, birth_date, parts_changes, preferred_channel, source FROM party_contact"
         )
         .get()
     ).toEqual({
@@ -98,6 +99,8 @@ describe("the schema", () => {
       qr_code: "",
       birth_date: null,
       parts_changes: 0,
+      preferred_channel: "",
+      source: "",
     });
     expect(PARTY_MODULE).toMatchObject({
       name: "party",
@@ -107,6 +110,28 @@ describe("the schema", () => {
     expect(PARTY_MODULE.tables.map((table) => table.name)).toContain(
       "party_schema"
     );
+  });
+
+  test("a 1.1 file (version 1) takes the second step and keeps its cards", () => {
+    const db = new DatabaseSync(":memory:");
+    migrateDataTables(db);
+    expect(
+      migrateModule(db, { name: "party", steps: [PARTY_SCHEMA_SQL] })
+    ).toEqual({ from: 0, to: 1 });
+    db.exec(
+      `INSERT INTO party_contact (id, version, created_at, updated_at, kind, code, code_key, name)
+       VALUES ('0193a3c4-7e21-7a3b-9c4d-000000000001', 1, '2026-01-01T00:00:00.000Z',
+         '2026-01-01T00:00:00.000Z', 'customer', 'C1', 'c1', 'Ada')`
+    );
+    expect(migratePartySchema(db)).toEqual({ from: 1, to: 2 });
+    expect(
+      db
+        .prepare("SELECT name, preferred_channel, source FROM party_contact")
+        .get()
+    ).toEqual({ name: "Ada", preferred_channel: "", source: "" });
+    expect(() =>
+      db.exec("UPDATE party_contact SET preferred_channel = 'fax'")
+    ).toThrow(/CHECK/);
   });
 });
 

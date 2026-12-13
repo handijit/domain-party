@@ -13,6 +13,8 @@ import {
   type ContactInput,
   type DueRule,
   type FieldIssue,
+  PREFERRED_CHANNELS,
+  type PreferredChannel,
   type Tag,
   validateContact,
 } from "@handijitcom/domain-party";
@@ -232,6 +234,21 @@ const ContactForm = ({
         <legend>{ui.sectionContact}</legend>
         {text("phone", columns.phone, { type: "tel" })}
         {text("email", columns.email, { type: "email" })}
+        <Field label={columns.preferredChannel}>
+          {(props: FieldChildProps) => (
+            <Select<PreferredChannel>
+              {...props}
+              label={columns.preferredChannel}
+              value={value.preferredChannel ?? ""}
+              onChange={(preferredChannel) => set({ preferredChannel })}
+              options={PREFERRED_CHANNELS.map((channel) => ({
+                value: channel,
+                label: texts.channels[channel],
+              }))}
+            />
+          )}
+        </Field>
+        {text("source", columns.source)}
         <Field label={columns.address} error={errorOf("address")}>
           {(props: FieldChildProps) => (
             <Textarea

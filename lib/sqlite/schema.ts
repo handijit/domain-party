@@ -15,7 +15,8 @@ import { PARTY_TABLES } from "./tables";
 const CURRENCY_CHECK = "CHECK (length(currency) BETWEEN 3 AND 8)";
 
 /**
- * The module's tables (declared in `PARTY_TABLES`), in one step: the first version.
+ * The module's tables (declared in `PARTY_TABLES`) as the first step made them (version 1); a
+ * later change is a step of its own (`PARTY_SCHEMA_STEPS`), the first is never edited.
  *
  * - Main tables (`party_group`, `party_tag`, `party_contact`, `party_contact_person`,
  *   `party_contact_address`, `party_contact_link`, `party_contact_tag`, `party_note`,
@@ -326,12 +327,23 @@ CREATE TABLE party_payment_stat (
 `;
 
 /**
+ * The second step (version 2, 1.2.0): a card's preferred channel (tercih kanalı) and where it
+ * came from (kaynak), both empty on the cards already saved.
+ */
+const PARTY_SCHEMA_STEP_2_SQL = `
+ALTER TABLE party_contact ADD COLUMN preferred_channel TEXT NOT NULL DEFAULT ''
+  CHECK (preferred_channel IN ('', 'phone', 'email', 'sms', 'whatsapp'));
+ALTER TABLE party_contact ADD COLUMN source TEXT NOT NULL DEFAULT '';
+`;
+
+/**
  * Every step, in order: step `n` takes the tables from version `n - 1` to `n`. An engine's
  * migration chain names these (or `PARTY_MODULE`), never one version's SQL alone, so that it
  * keeps up when a version is added.
  */
 const PARTY_SCHEMA_STEPS: readonly ModuleStep[] = Object.freeze([
   PARTY_SCHEMA_SQL,
+  PARTY_SCHEMA_STEP_2_SQL,
 ]);
 
 /** The version this package's store expects. */

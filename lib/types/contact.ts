@@ -57,7 +57,11 @@ type PeriodQuery = {
   /** `YYYY-MM-DD`; left out: every record, ended or not. */
   asOf?: string;
 };
-/** The channel a contact person prefers (a preference only; message consent is connect-messaging's). */
+/**
+ * The channel a card or a contact person prefers (tercih kanalı); empty: no preference. A
+ * preference only: message consent is never stored here, it is read from the message add-on's
+ * consent record (`@handijitcom/domain-communication`'s `ConsentPort`).
+ */
 type PreferredChannel = "" | "phone" | "email" | "sms" | "whatsapp";
 /**
  * How the tax rules see a contact (vergi profili): a company, a sole proprietor (şahıs
@@ -166,6 +170,10 @@ type ContactInput = {
   qrCode?: string;
   /** `YYYY-MM-DD`, or null. */
   birthDate?: string | null;
+  /** The channel the contact prefers; default empty (no preference). */
+  preferredChannel?: PreferredChannel;
+  /** Where the contact came from (kaynak: `referral`, "Instagram", a campaign); default empty. */
+  source?: string;
 };
 /** A saved contact. */
 type Contact = RecordMeta & {
@@ -225,6 +233,10 @@ type Contact = RecordMeta & {
   qrCode: string;
   /** `YYYY-MM-DD`, or null. */
   birthDate: string | null;
+  /** Empty: no preference. */
+  preferredChannel: PreferredChannel;
+  /** Where the contact came from, or empty. */
+  source: string;
 };
 /** One of a contact's people, with the period they hold the role (ilgili kişi tarihçesi). */
 type ContactPerson = RecordMeta &

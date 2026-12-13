@@ -15,7 +15,7 @@ import type { PartyTexts } from "../texts/party.texts";
  * - `NOT_FOUND`: the record does not exist (any more).
  * - `CONFLICT`: a source is already posted with other values.
  * - `WRONG_STATUS`: the record does not take this operation in its state (a reversed movement, a
- *   person whose duty ended).
+ *   person whose duty ended, a duplicate merged into another card).
  * - `BLOCKED`: something stands on the record (movements, sub-accounts, a location's people, the
  *   host's documents) or the account's credit limit with the `block` risk action.
  *
@@ -52,6 +52,7 @@ const PARTY_REFUSAL_CODES: Readonly<
   fxNotReversible: "WRONG_STATUS",
   allocationClosed: "WRONG_STATUS",
   replaceEnded: "WRONG_STATUS",
+  contactMerged: "WRONG_STATUS",
   contactHasMovements: "BLOCKED",
   accountHasMovements: "BLOCKED",
   hasSubAccounts: "BLOCKED",

@@ -132,6 +132,16 @@ type ContactsApi = {
    * memberships and its bonds (both sides).
    */
   remove: (id: ContactId, version: number) => void;
+  /**
+   * Brings back a removed card (`version`: the removed row's) with what its removal took: its
+   * accounts with their members, its memberships on other accounts and its bonds, each while
+   * its other side is live (a bond also while no live bond of its kind repeats it). Refused
+   * like a save when another live card now holds its code, tax number (when unique), person or
+   * card number or QR code, or its group or parent account is gone (`INVALID`), or an account of
+   * its code is live again; a duplicate merged into another card is `WRONG_STATUS`
+   * (`contactMerged`). A live card is data's `NOT_DELETED`, a stale version `VERSION_CONFLICT`.
+   */
+  restore: (id: ContactId, version: number) => Contact;
   /** The cards whose parent account this is (a chain's branches), in Turkish order. */
   subAccounts: (id: ContactId) => Contact[];
   /** The parent accounts above the card, the top one first (empty without a parent). */
@@ -170,6 +180,12 @@ type PersonsApi = {
   save: (input: ContactPersonInput) => ContactPerson;
   remove: (id: PersonId, version: number) => void;
   /**
+   * Brings back a removed person (`version`: the removed row's) on a live card; a location that
+   * is gone is `INVALID` (`locationId`). A live person is data's `NOT_DELETED`, a stale version
+   * `VERSION_CONFLICT`.
+   */
+  restore: (id: PersonId, version: number) => ContactPerson;
+  /**
    * Hands a person's role to another from `on` (yönetici değişimi): the person's period ends the
    * day before, and the new one starts on `on` with the same title, location and flags unless
    * the input gives its own. The host raises its event (`party.contact_person.replaced`).
@@ -198,6 +214,12 @@ type AddressesApi = {
   save: (input: ContactAddressInput) => ContactAddress;
   /** Soft-deletes a location with nothing under it (`CONFLICT` otherwise). */
   remove: (id: AddressId, version: number) => void;
+  /**
+   * Brings back a removed location (`version`: the removed row's) on a live card; a parent
+   * location that is gone is `INVALID` (`parentId`). A live location is data's `NOT_DELETED`, a
+   * stale version `VERSION_CONFLICT`.
+   */
+  restore: (id: AddressId, version: number) => ContactAddress;
 };
 /** Bonds between contacts (kişi bağlantısı): guardian, sibling, household, employer … */
 type LinksApi = {

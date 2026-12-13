@@ -101,6 +101,8 @@ const contact = defineTable({
     qr_code: { type: "text", businessKey: true, specName: "qr_kodu" },
     birth_date: { type: "date", nullable: true, specName: "dogum_tarihi" },
     parts_changes: { type: "integer" },
+    preferred_channel: { type: "text", specName: "tercih_kanali" },
+    source: { type: "text", specName: "kaynak" },
   },
   search: [
     "name",

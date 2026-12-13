@@ -17,6 +17,7 @@ export {
   CONTACT_ROLES,
   LIFECYCLES,
   NOTE_CHANNELS,
+  PREFERRED_CHANNELS,
   TAX_PROFILES,
   isLanguageCode,
   lifecycleStatus,

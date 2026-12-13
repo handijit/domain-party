@@ -47,6 +47,8 @@ const world = () => {
     email: "muhasebe@ada.com.tr",
     address: "Bağdat Cad. 1",
     city: "İstanbul",
+    preferredChannel: "whatsapp",
+    source: "Fuar 2026",
     eInvoiceStatus: "einvoice",
     eInvoiceAlias: "urn:mail:pk@ada.com.tr",
     dueRule: { kind: "days", days: 30 },
@@ -316,6 +318,8 @@ describe("ContactCard", () => {
       within(card).getByRole("heading", { name: "Ada Ltd." })
     ).toBeTruthy();
     expect(screen.getByText("Holding A.Ş. (Kurumsal)")).toBeTruthy();
+    expect(await screen.findByText("WhatsApp")).toBeTruthy();
+    expect(screen.getByText("Fuar 2026")).toBeTruthy();
     expect(screen.getByText("30 gün vadeli")).toBeTruthy();
     expect(screen.getByText(/e-Fatura mükellefi/)).toBeTruthy();
     expect(screen.getByText("Önemli müşteri")).toBeTruthy();
@@ -485,6 +489,8 @@ describe("ContactForm", () => {
     type(/^e-Fatura etiketi/, "urn:mail:pk@ada.com.tr");
     type(/^Not$/, "Önemli");
     choose(/^Tür/, "Tedarikçi");
+    choose(/^Tercih kanalı/, "SMS");
+    type(/^Kaynak/, "Tavsiye");
     choose(/^Limit aşılınca/, "Satışı engelle");
     choose(/^e-Fatura durumu/, "e-Fatura mükellefi");
     choose(/^Grup/, "—");
@@ -509,6 +515,8 @@ describe("ContactForm", () => {
         tagIds: [vip.id],
         status: "passive",
         notes: "Önemli",
+        preferredChannel: "sms",
+        source: "Tavsiye",
       })
     );
     fireEvent.click(screen.getByRole("button", { name: "Vazgeç" }));

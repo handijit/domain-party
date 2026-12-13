@@ -33,8 +33,8 @@ describe("the schema", () => {
     migrateDataTables(db);
     expect(
       migratePartySchema(db, { transaction: savepointTransaction(db) })
-    ).toEqual({ from: 0, to: 1 });
-    expect(partySchemaVersion(db)).toBe(1);
+    ).toEqual({ from: 0, to: 2 });
+    expect(partySchemaVersion(db)).toBe(2);
   });
 });
 

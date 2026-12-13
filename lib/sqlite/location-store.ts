@@ -130,6 +130,22 @@ const createLocationStore = (
       stores.address.remove(id, version);
     });
 
+  const restore = (id: AddressId, version: number): ContactAddress =>
+    ctx.transaction(() => {
+      const row = get<AddressRow>(
+        "SELECT * FROM party_contact_address WHERE id = ?",
+        id
+      );
+      if (row === undefined) throw notFound();
+      const restored = stores.address.restore(id, version) as AddressRow;
+      readers.requireContact(row.contact_id as ContactId);
+      if (row.parent_id !== null && liveRow(row.parent_id) === undefined)
+        throw invalid([
+          { field: "parentId", message: errors.addressParentMissing },
+        ]);
+      return toAddress(restored);
+    });
+
   return {
     list: (contactId) => flatten(treeOf(contactId)),
     tree: treeOf,
@@ -139,6 +155,7 @@ const createLocationStore = (
     },
     save,
     remove,
+    restore,
   };
 };
 

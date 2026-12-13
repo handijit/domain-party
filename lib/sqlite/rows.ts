@@ -67,6 +67,8 @@ type ContactRow = Meta & {
   card_no: string;
   qr_code: string;
   birth_date: string | null;
+  preferred_channel: Contact["preferredChannel"];
+  source: string;
 };
 
 type PersonRow = Meta & {
@@ -272,6 +274,8 @@ const toContact = (row: ContactRow, tagIds: TagId[]): Contact => ({
   cardNo: row.card_no,
   qrCode: row.qr_code,
   birthDate: row.birth_date,
+  preferredChannel: row.preferred_channel,
+  source: row.source,
 });
 
 const toPerson = (row: PersonRow): ContactPerson => ({

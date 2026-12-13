@@ -50,6 +50,8 @@ const contact = (patch: Partial<Contact> = {}): Contact => ({
   cardNo: "",
   qrCode: "",
   birthDate: null,
+  preferredChannel: "",
+  source: "",
   ...patch,
 });
 

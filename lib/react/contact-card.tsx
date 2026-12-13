@@ -158,6 +158,14 @@ const ContactCard = ({
         </Row>
         <Row label={columns.phone}>{contact.phone}</Row>
         <Row label={columns.email}>{contact.email}</Row>
+        {contact.preferredChannel === "" ? null : (
+          <Row label={columns.preferredChannel}>
+            {texts.channels[contact.preferredChannel]}
+          </Row>
+        )}
+        {contact.source === "" ? null : (
+          <Row label={columns.source}>{contact.source}</Row>
+        )}
         <Row label={columns.address}>{place.join(", ")}</Row>
         {contact.parent === null || contact.parentKind === null ? null : (
           <Row label={ui.parentAccount}>

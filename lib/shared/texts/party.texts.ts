@@ -173,6 +173,9 @@ const PARTY_TEXTS = {
       "Vade günü 0 ile 3650 arasında, ayın günü 1 ile 31 arasında olmalı.",
     groupMissing: "Seçilen grup bulunamadı; listeden yeniden seçin.",
     tagMissing: "Seçilen etiketlerden biri bulunamadı; listeden yeniden seçin.",
+    channelInvalid: "Tercih kanalını listeden seçin.",
+    contactMerged:
+      "Bu kart başka bir karta birleştirildi; geri getirilemez, kalan kartı açın.",
     contactNotFound: "Cari bulunamadı; silinmiş olabilir.",
     contactHasMovements: "Hesabında hareket olan cari silinemez; pasif yapın.",
     accountNotFound: "Cari hesap bulunamadı; silinmiş olabilir.",
@@ -347,6 +350,8 @@ const PARTY_TEXTS = {
     cardNo: "Kart no",
     birthDate: "Doğum tarihi",
     roles: "Roller",
+    preferredChannel: "Tercih kanalı",
+    source: "Kaynak",
   },
   sheets: {
     contacts: "Cariler",

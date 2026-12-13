@@ -5,6 +5,7 @@ import type {
   ContactStatus,
   Lifecycle,
   NoteChannel,
+  PreferredChannel,
   TaxProfile,
 } from "../../types/contact";
 
@@ -15,6 +16,19 @@ const TAX_PROFILES: readonly TaxProfile[] = [
   "sole_proprietor",
   "consumer",
   "public",
+];
+
+/**
+ * The channels a card or a person may prefer, the empty one (no preference) first: the
+ * interaction channels of `@handijitcom/domain-communication` (`phone`, `sms`, `whatsapp`,
+ * `email`). A preference only; message consent is the add-on's (its `ConsentPort`).
+ */
+const PREFERRED_CHANNELS: readonly PreferredChannel[] = [
+  "",
+  "phone",
+  "sms",
+  "whatsapp",
+  "email",
 ];
 
 /** The points of a person's lifecycle, in order. */
@@ -108,5 +122,6 @@ export {
   lifecycleStatus,
   NOTE_CHANNELS,
   parseContactRole,
+  PREFERRED_CHANNELS,
   TAX_PROFILES,
 };
