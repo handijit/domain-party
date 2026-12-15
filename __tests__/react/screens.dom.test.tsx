@@ -33,6 +33,8 @@ const render = (ui: ReactElement) => renderBare(ui, { wrapper: Main });
 const world = () => {
   const { store } = openStore();
   const vip = store.tags.save({ name: "VIP", tone: "info" });
+  // Saved before ui 4: the stored `ink` tone draws as `warning`.
+  const old = store.tags.save({ name: "Eski bayi", tone: "ink" });
   const group = store.groups.save({ name: "Bayi" });
   const holding = store.contacts.save({
     kind: "customer",
@@ -55,7 +57,7 @@ const world = () => {
     creditLimit: k(100_000),
     notes: "Önemli müşteri",
     status: "passive",
-    tagIds: [vip.id],
+    tagIds: [vip.id, old.id],
     groupId: group.id,
     parentId: holding.id,
     parentKind: "corporate",
@@ -323,6 +325,7 @@ describe("ContactCard", () => {
     expect(screen.getByText("30 gün vadeli")).toBeTruthy();
     expect(screen.getByText(/e-Fatura mükellefi/)).toBeTruthy();
     expect(screen.getByText("Önemli müşteri")).toBeTruthy();
+    expect(within(card).getByText("Eski bayi")).toBeTruthy();
     expect(screen.getByText(/Vadesi geçen/)).toBeTruthy();
     expect(screen.getByText("Kullanılabilir")).toBeTruthy();
     expect(await violationsInBothThemes()).toEqual([]);

@@ -15,6 +15,7 @@ import {
   type RiskCheck,
   type Statement,
   type Tag,
+  type TagTone,
 } from "@handijitcom/domain-party";
 import { Badge, Button, Tabs, UIVariant } from "@handijitcom/ui";
 import type { ReactElement, ReactNode } from "react";
@@ -22,6 +23,15 @@ import type { ReactElement, ReactNode } from "react";
 import { Amount } from "./amount";
 import { LedgerTable } from "./ledger-table";
 import { usePartyTexts } from "./texts-context";
+
+/**
+ * A tag's stored colour family on ui's badge. The stored `ink` (ui 3's amber-less emphasis) draws
+ * as ui 4's `warning`, so tags saved before ui 4 keep their meaning without a data migration.
+ */
+const badgeToneOf = (
+  tone: TagTone
+): "neutral" | "warning" | "danger" | "info" =>
+  tone === "ink" ? "warning" : tone;
 
 /** The tabs of the card. */
 type ContactCardTab =
@@ -366,7 +376,7 @@ const ContactCard = ({
               <span className="hd-party-card__muted">{formatDay(note.at)}</span>
               <span>{note.text}</span>
               {note.promiseDate === null ? null : (
-                <Badge tone="ink">
+                <Badge tone="warning">
                   {ui.promise}: {formatDay(note.promiseDate)}
                   {note.promiseAmount === null
                     ? ""
@@ -388,10 +398,10 @@ const ContactCard = ({
           <span className="hd-party-card__muted">{contact.code}</span>
           <Badge tone="neutral">{texts.kinds[contact.kind]}</Badge>
           {contact.status === "passive" ? (
-            <Badge tone="ink">{texts.statuses.passive}</Badge>
+            <Badge tone="neutral">{texts.statuses.passive}</Badge>
           ) : null}
           {contactTags.map((tag) => (
-            <Badge key={tag.id} tone={tag.tone}>
+            <Badge key={tag.id} tone={badgeToneOf(tag.tone)}>
               {tag.name}
             </Badge>
           ))}
