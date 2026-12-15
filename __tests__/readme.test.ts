@@ -109,6 +109,47 @@ describe("README", () => {
     expect(party.ledger.balance(account.id).balance).toBe(161_940);
   });
 
+  test("customer account (cari)", () => {
+    const { party, account } = quickStart();
+    const accountId = account.id;
+    const workOrder = { id: "0193a3c4-7e21-7a3b-9c4d-2f1e0b9a8c72" };
+    party.ledger.setSourceDebt({
+      accountId,
+      sourceType: "workorder.work_order",
+      sourceId: workOrder.id,
+      amount: asKurus(90_000),
+      date: "2026-11-02",
+      reference: "İE-000123",
+    });
+    party.ledger.setOpeningBalance({
+      accountId,
+      date: "2026-11-01",
+      amount: asKurus(50_000),
+    });
+    const { movement } = party.ledger.collect({
+      accountId,
+      date: "2026-11-03",
+      amount: asKurus(40_000),
+      cashAccountId: "kasa-1",
+      allocate: "oldest",
+    });
+    expect(movement.openAmount).toBe(0);
+    const movementId = party.ledger.findSourceDebt({
+      accountId,
+      sourceType: "workorder.work_order",
+      sourceId: workOrder.id,
+    })?.id as NonNullable<Parameters<typeof party.ledger.get>[0]>;
+    party.ledger.setDue({ movementId, dueOn: "2026-11-13" });
+    expect(
+      party.ledger.accountSummary(accountId, { today: "2026-11-14" })
+    ).toMatchObject({
+      balance: 261_940,
+      oldestOpenDate: "2026-11-01",
+      dueDate: "2026-11-13",
+      overdueDays: 1,
+    });
+  });
+
   test("another currency", () => {
     const { party, ada } = quickStart();
     const usdAccount = party.accounts.save({

@@ -47,6 +47,7 @@ mappings and React screens on
 - [Quick start](#quick-start)
 - [When to use it](#when-to-use-it)
 - [Concepts](#concepts)
+- [Customer account (cari)](#customer-account-cari)
 - [API reference](#api-reference)
 - [Tables](#tables)
 - [Errors](#errors)
@@ -181,9 +182,74 @@ its ledger. It keeps no stock, prices or documents of its own; those packages na
   risk action (`warn`, `approve`, `block`), kind (`person`, `family`, `household`, `company`,
   `unit`, `corporate`, `fleet`, `insurance`) and members answerable for its debt.
 - **Ledger**: `party_movement` and `party_allocation` are only added to; a reversal is a new row.
-  A source (`sourceType`, `sourceId`) is posted once. Matching another currency at another rate
+  A source (`sourceType`, `sourceId`) is posted once per account. Matching another currency at another rate
   posts the exchange difference. `party_balance`, `party_open_item` and `party_payment_stat` are
   derived and rebuild (`rebuildBalances`, `rebuildPaymentStats`).
+
+## Customer account (cari)
+
+ORTAK §17 (D40): a customer's **Güncel borç** is the work itself (every work-order line as soon
+as it is added, rejected or postponed lines left out) + the opening balance (devir) − the
+collections. An invoice of the same work writes no second debt; debt exists without an invoice.
+
+```ts
+// Each time the work order's counted lines change (the engine's billing rule C4):
+party.ledger.setSourceDebt({
+  accountId, // the payer's account
+  sourceType: "workorder.work_order",
+  sourceId: workOrder.id,
+  amount: asKurus(90_000), // the whole debt now; 0 removes it
+  date: "2026-11-02",
+  reference: "İE-000123", // the statement's label
+});
+party.ledger.setOpeningBalance({
+  accountId,
+  date: "2026-11-01",
+  amount: asKurus(50_000),
+});
+party.ledger.collect({
+  accountId,
+  date,
+  amount,
+  cashAccountId,
+  allocate: "oldest",
+});
+party.ledger.setDue({ movementId, dueOn: "2026-11-13" }); // veresiye: the payment day
+party.ledger.accountSummary(accountId); // { balance, openItems, oldestOpenDate, dueDate, overdueDays, … }
+```
+
+- **One live debt per source per account** (`setSourceDebt`, `removeSourceDebt`,
+  `findSourceDebt`): set again, it is replaced (a reversal and a new movement; ledger rows never
+  change) when its amount, date, label or kind changed, and reversed at 0. The same values again
+  change nothing, so posting a source twice never counts twice. Two payers (customer and insurer)
+  each have their own. Default kind `charge` (`Borç`).
+- **Settling oldest first** (`settle`): after every such change, the account's open credits close
+  its open debits oldest first (by date, then by when the source first posted, so a debt set
+  again keeps its age). A lowered debt's freed payment closes the next oldest debt; what is left
+  stays open as an advance and closes the next debt posted. `collect({ allocate: "oldest" })`
+  settles the same way; `auto`, manual targets, `allocate` and `reallocate` work as before.
+- **Opening balance** (`setOpeningBalance`): one live devir per account (its source is the
+  account, `party.account`), debit (önceki borcu) or credit, set again or removed at 0; `Devir` on
+  the statement.
+- **Payment day** (vade, `setDue`, `party_item_due`): on an open debit, not before its date;
+  null clears it; `version` locks it (`dueVersion`). It follows the debt when the debt is set
+  again. A debt without one is never overdue. `openDebts({ accountId, today })` lists the open
+  debts oldest first with `dueOn`, `overdue` and `overdueDays`.
+- **Summary and debtors**: `accountSummary(accountId, { today })` answers `balance`
+  (debt-positive), `openItems`, `openAmount`, `oldestOpenDate`, `dueDate` (the earliest payment
+  day among the open debts) and `overdueDays`. `debtors({ today, search, currency, overdueOnly,
+sort, direction, offset, limit })` lists the accounts with a balance above zero (`sort`:
+  `balance`, `name`, `oldest`, `due`, `overdue`) as `{ rows, total }`.
+- **Statement** (`accountStatement({ accountId, from, to })`): the live movements only (a debt set
+  again shows once, at its current amount; a reversed movement and its reversal are left out),
+  ordered by date and age, each row `{ id, date, kind, documentType, documentId, documentLabel,
+debit, credit, runningBalance }` (the document is the movement's source, or `party.movement`
+  and its id); `opening` is the balance before `from`. `buildAccountStatement` and
+  `overdueDaysOf` are the pure parts.
+- **Events**: `createPartyStore`'s `onEvent` hears, inside the write's transaction,
+  `party.debt.created`, `party.debt.changed`, `party.debt.removed`, `party.due.set`,
+  `party.due.cleared` and `party.account.settled` (`PartyLedgerEvent`); each is also an audit
+  event in data's journal.
 
 ## API reference
 
@@ -214,8 +280,8 @@ live location (null when removed or unknown) for a module that names it; `contac
 removed one back and answer it. Options: `timeZone` (default
 `Europe/Istanbul`), `kinds` (the host's movement kinds), `cash` (the `CashBridge`), `texts`,
 `isContactInUse` (a reason that stops a removal), `uniqueTaxNumber` (default true), `codes`,
-`hasPermission` (notes that need a permission) and `onContactMerge` (the host moves its own
-references inside the merge's transaction). Also `migratePartySchema`, `partySchemaVersion`,
+`hasPermission` (notes that need a permission), `onContactMerge` (the host moves its own
+references inside the merge's transaction) and `onEvent` (the customer account's events). Also `migratePartySchema`, `partySchemaVersion`,
 `PARTY_SCHEMA_SQL`, `PARTY_SCHEMA_STEPS`, `PARTY_SCHEMA_VERSION`, `PARTY_TABLES`, `PARTY_MODULE`.
 
 The ledger's service face (`LedgerService`) is what other modules call in their own transaction:
@@ -223,7 +289,9 @@ The ledger's service face (`LedgerService`) is what other modules call in their 
 `statement`, `aging`, `dueItems`, `rebuildBalances`. The store adds `postOpening`, `movements`,
 `openItems`, `unallocate`, `allocations`, `collect`, `pay`, `contactBalances`, `balanceReport`,
 `checkRisk`, `assertRisk`, `paymentStats`, `paymentStatsMany`, `rebuildPaymentStats`,
-`previewAllocation`, `reallocate` and `settlements`.
+`previewAllocation`, `reallocate`, `settlements` and the customer account's `setSourceDebt`,
+`removeSourceDebt`, `findSourceDebt`, `setOpeningBalance`, `setDue`, `openDebts`, `settle`,
+`accountSummary`, `debtors` and `accountStatement`.
 
 `imports.contacts` and `imports.openings` plug into data's import pipeline (`process`, `undo`,
 `fields`; its steps name contacts by their UUIDv7, which data 2.1 takes): a preview runs inside
@@ -283,6 +351,7 @@ it. `statementTemplate(texts?)` takes its headings from the texts.
 | `party_note`                                             | main    | notes, talks and payment promises                                                               |
 | `party_account`, `party_account_member`                  | main    | accounts (`code_key` unique, `code_sort`) and members                                           |
 | `party_movement`, `party_allocation`                     | ledger  | movements and matches (`reversed_by` is the bond column)                                        |
+| `party_item_due`                                         | main    | the payment day (vade) of an open debt, one live row per movement (step 3)                      |
 | `party_balance`, `party_open_item`, `party_payment_stat` | derived | rebuilt, never synced                                                                           |
 
 ## Errors
@@ -290,13 +359,13 @@ it. `statementTemplate(texts?)` takes its headings from the texts.
 Every refusal is a `PartyError` (data's `ServiceError`) with a Turkish sentence, an ORTAK §10 code
 and `details.reason`:
 
-| Code           | When                                                                                                                                |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `INVALID`      | an input to correct (`fields`), a merge with itself, a mismatched allocation                                                        |
-| `NOT_FOUND`    | the record does not exist (any more)                                                                                                |
-| `CONFLICT`     | a source already posted with other values                                                                                           |
-| `WRONG_STATUS` | a reversed movement, a reversal reversed, an exchange difference alone, a person whose duty ended, a merged card's restore          |
-| `BLOCKED`      | movements, sub-accounts, a location's people or children, a group in use, the host's reason, a credit limit with the `block` action |
+| Code           | When                                                                                                                                                       |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `INVALID`      | an input to correct (`fields`), a merge with itself, a mismatched allocation                                                                               |
+| `NOT_FOUND`    | the record does not exist (any more)                                                                                                                       |
+| `CONFLICT`     | a source already posted with other values, a source's credit set as a debt                                                                                 |
+| `WRONG_STATUS` | a reversed movement, a reversal reversed, an exchange difference alone, a person whose duty ended, a merged card's restore, a payment day on a closed debt |
+| `BLOCKED`      | movements, sub-accounts, a location's people or children, a group in use, the host's reason, a credit limit with the `block` action                        |
 
 A stale `version` is data's `VERSION_CONFLICT`; a restore of a live record is data's `NOT_DELETED`.
 
@@ -323,7 +392,7 @@ The archive package was never published to a program, so 1.0.0 takes these chang
 
 ## Bundle size
 
-Gzip, unminified ESM: about 20.6 kB pure, 39.1 kB `sqlite`, 7.7 kB `react`, 0.9 kB `testing`,
+Gzip, unminified ESM: about 22.0 kB pure, 44.7 kB `sqlite`, 7.1 kB `react`, 0.9 kB `testing`,
 1.2 kB stylesheet (`npm run size` holds each to a budget).
 
 ## Contributing

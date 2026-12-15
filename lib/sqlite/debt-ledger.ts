@@ -1,0 +1,707 @@
+import { isCalendarDate, searchWords } from "@handijitcom/data";
+import type { SqlValue } from "@handijitcom/data/sqlite";
+import type { Kurus, Rate6 } from "@handijitcom/decimal";
+import {
+  buildAccountStatement,
+  overdueDaysOf,
+  PARTY_RECORD_TYPES,
+  partyError,
+} from "@handijitcom/domain-party";
+import type {
+  AccountId,
+  AccountStatement,
+  AccountStatementQuery,
+  AccountSummary,
+  Allocation,
+  DebtorQuery,
+  DebtorRow,
+  FieldIssue,
+  Movement,
+  MovementId,
+  MovementOrigin,
+  MovementSide,
+  OpenDebt,
+  OpeningBalanceInput,
+  PartyLedgerEvent,
+  PostingInput,
+  ReverseOptions,
+  SetDueInput,
+  SourceDebtInput,
+  SourceDebtKey,
+  SourceDebtResult,
+} from "@handijitcom/domain-party";
+
+import { invalid } from "./account-store";
+import type { StoreContext } from "./context";
+import type { Prepared } from "./ledger-store";
+import type { Readers } from "./readers";
+import type { LedgerApi } from "./store-types";
+import {
+  clamp,
+  MOVEMENT_SELECT,
+  type MovementRow,
+  offsetOf,
+  toMovement,
+} from "./rows";
+
+/** What the customer account reuses of the ledger's own steps. */
+type DebtCore = {
+  checkSource: (sourceType: string | null, sourceId: string | null) => void;
+  prepare: (input: PostingInput) => Prepared;
+  insert: (movement: Prepared, origin: MovementOrigin) => Movement;
+  reverseMovement: (original: Movement, options: ReverseOptions) => Movement;
+  allocate: (
+    debitId: MovementId,
+    creditId: MovementId,
+    amount?: Kurus
+  ) => Allocation;
+  requireMovement: (id: MovementId) => Movement;
+};
+
+/**
+ * A movement's age: its date, then when its source first wrote a movement to the account (a debt
+ * set again keeps its place among the oldest), then its id.
+ */
+const BY_AGE = `m.date, COALESCE((SELECT MIN(f.created_at) FROM party_movement f
+    WHERE f.source_type = m.source_type AND f.source_id = m.source_id
+      AND f.account_id = m.account_id AND f.reversal_of IS NULL), m.created_at), m.id`;
+const LIVE = "m.reversal_of IS NULL AND m.reversed_by IS NULL";
+const WITH_DUE = `${MOVEMENT_SELECT.replace(
+  "SELECT ",
+  "SELECT d.due_on AS due_on, d.version AS due_version, "
+)}
+LEFT JOIN party_item_due d ON d.movement_id = m.id AND d.deleted_at IS NULL`;
+
+type DueRow = { id: string; version: number; due_on: string };
+type OpenRow = MovementRow & {
+  due_on: string | null;
+  due_version: number | null;
+};
+
+const DEBTOR_ORDER: Readonly<
+  Record<
+    NonNullable<DebtorQuery["sort"]>,
+    (dir: string, flip: string) => string
+  >
+> = {
+  balance: (dir) => `balance ${dir}, c.name_sort, a.code_sort, a.id`,
+  name: (dir) => `c.name_sort ${dir}, a.code_sort ${dir}, a.id ${dir}`,
+  oldest: (dir) => `od.oldest IS NULL, od.oldest ${dir}, c.name_sort, a.id`,
+  due: (dir) => `od.due IS NULL, od.due ${dir}, c.name_sort, a.id`,
+  // Most overdue first is the earliest payment day first.
+  overdue: (_dir, flip) => `od.due IS NULL, od.due ${flip}, c.name_sort, a.id`,
+};
+
+/** The customer account's part of the ledger, and the settling `collect` reuses. */
+type DebtLedger = Pick<
+  LedgerApi,
+  | "setSourceDebt"
+  | "removeSourceDebt"
+  | "findSourceDebt"
+  | "setOpeningBalance"
+  | "setDue"
+  | "openDebts"
+  | "settle"
+  | "accountSummary"
+  | "debtors"
+  | "accountStatement"
+> & {
+  /** `settle` inside the caller's transaction, the account already read. */
+  settleAccount: (accountId: string) => Allocation[];
+};
+
+/** A source's debt as the upsert takes it. */
+type DebtSpec = {
+  accountId: AccountId;
+  sourceType: string;
+  sourceId: string;
+  kind: string;
+  side: MovementSide;
+  /** Whether a live movement on the other side is a conflict (a source's debt) or replaced (devir). */
+  sideFixed: boolean;
+  origin: MovementOrigin;
+  amount: Kurus;
+  date: string;
+  reference: string;
+  description: string;
+  dueOn: string | null | undefined;
+  rate: Rate6 | undefined;
+  rateDate: string | null | undefined;
+};
+
+/**
+ * The customer account (cari, E19, ORTAK §17) over the ledger: a source's debt set again as the
+ * record changes (one live movement per source per account, replaced by a reversal and a new
+ * movement, never edited), the opening balance (devir), the payment day (vade) of an open debt,
+ * settling oldest first, the account's summary, the debtors and the live statement.
+ */
+const createDebtLedger = (
+  ctx: StoreContext,
+  readers: Readers,
+  core: DebtCore
+): DebtLedger => {
+  const { get, all, texts, stores } = ctx;
+  const errors = texts.errors;
+  const { requireAccount } = readers;
+
+  const tell = (
+    event: PartyLedgerEvent,
+    table: string,
+    rowId: string,
+    facts: Readonly<Record<string, unknown>>
+  ): void => {
+    ctx.data.journal.event({ type: event.type, table, rowId, data: facts });
+    ctx.onEvent(event);
+  };
+
+  const dayOf = (field: string, value: string | undefined): string => {
+    const day = value ?? ctx.today();
+    if (!isCalendarDate(day))
+      throw invalid([{ field, message: errors.dateInvalid }]);
+    return day;
+  };
+
+  const findLive = (
+    sourceType: string,
+    sourceId: string,
+    accountId: string
+  ): Movement | null => {
+    const row = get<MovementRow>(
+      `${MOVEMENT_SELECT} WHERE m.source_type = ? AND m.source_id = ? AND m.account_id = ?
+         AND ${LIVE}`,
+      sourceType,
+      sourceId,
+      accountId
+    );
+    return row === undefined ? null : toMovement(row);
+  };
+
+  const findSourceDebt = ({ accountId, sourceType, sourceId }: SourceDebtKey) =>
+    findLive(sourceType, sourceId, accountId);
+
+  // ------------------------------------------------------------------------ settling ---
+  const openByAge = (accountId: string, side: MovementSide): Movement[] =>
+    all<MovementRow>(
+      `${MOVEMENT_SELECT} WHERE o.account_id = ? AND m.side = ? ORDER BY ${BY_AGE}`,
+      accountId,
+      side
+    ).map(toMovement);
+
+  /**
+   * Matches the account's open credits, oldest first, with its open debits, oldest first (by
+   * date, then age): a payment closes the oldest debt, an advance the debt posted after it.
+   */
+  const settleAccount = (accountId: string): Allocation[] => {
+    const debits = openByAge(accountId, "debit");
+    const left = debits.map((debit) => debit.openAmount as number);
+    const made: Allocation[] = [];
+    let index = 0;
+    for (const credit of openByAge(accountId, "credit")) {
+      let open: number = credit.openAmount;
+      while (open > 0 && index < debits.length) {
+        const take = Math.min(open, left[index] as number);
+        made.push(
+          core.allocate(
+            (debits[index] as Movement).id,
+            credit.id,
+            take as Kurus
+          )
+        );
+        open -= take;
+        left[index] = (left[index] as number) - take;
+        if (left[index] === 0) index += 1;
+      }
+    }
+    if (made.length > 0)
+      tell(
+        {
+          type: "party.account.settled",
+          accountId: accountId as AccountId,
+          allocations: made,
+        },
+        "party_account",
+        accountId,
+        {
+          allocations: made.length,
+          amount: made.reduce((sum, allocation) => sum + allocation.amount, 0),
+        }
+      );
+    return made;
+  };
+
+  const settle = (accountId: AccountId): Allocation[] =>
+    ctx.transaction(() => {
+      requireAccount(accountId);
+      return settleAccount(accountId);
+    });
+
+  // ------------------------------------------------------------------- payment day ---
+  const dueRowOf = (movementId: string): DueRow | undefined =>
+    get<DueRow>(
+      "SELECT id, version, due_on FROM party_item_due WHERE movement_id = ? AND deleted_at IS NULL",
+      movementId
+    );
+
+  const checkDueOn = (dueOn: string, date: string): void => {
+    if (!isCalendarDate(dueOn))
+      throw invalid([{ field: "dueOn", message: errors.dateInvalid }]);
+    if (dueOn < date)
+      throw invalid([{ field: "dueOn", message: errors.dueBeforeDate }]);
+  };
+
+  const writeDue = (
+    movement: Movement,
+    dueOn: string | null,
+    version?: number
+  ): void => {
+    const row = dueRowOf(movement.id);
+    const stale =
+      row !== undefined && version !== undefined && version !== row.version;
+    if (dueOn === null) {
+      if (row === undefined) return;
+      const removed = stores.itemDue.remove(row.id, version ?? row.version);
+      tell(
+        {
+          type: "party.due.cleared",
+          movementId: movement.id,
+          accountId: movement.accountId,
+        },
+        "party_item_due",
+        removed.id as string,
+        { movementId: movement.id, dueOn: null }
+      );
+      return;
+    }
+    if (row?.due_on === dueOn && !stale) return;
+    const written =
+      row === undefined
+        ? stores.itemDue.insert({
+            movement_id: movement.id,
+            account_id: movement.accountId,
+            due_on: dueOn,
+          })
+        : stores.itemDue.update(row.id, version ?? row.version, {
+            due_on: dueOn,
+          });
+    tell(
+      {
+        type: "party.due.set",
+        movementId: movement.id,
+        accountId: movement.accountId,
+        dueOn,
+      },
+      "party_item_due",
+      written.id as string,
+      { movementId: movement.id, dueOn }
+    );
+  };
+
+  const toOpenDebt = (row: OpenRow, today: string): OpenDebt => {
+    const overdueDays = overdueDaysOf(row.due_on, today);
+    return {
+      movement: toMovement(row),
+      dueOn: row.due_on,
+      dueVersion: row.due_version,
+      overdue: overdueDays > 0,
+      overdueDays,
+    };
+  };
+
+  const setDue = ({ movementId, dueOn, version }: SetDueInput): OpenDebt =>
+    ctx.transaction(() => {
+      const movement = core.requireMovement(movementId);
+      if (dueOn !== null) {
+        if (
+          movement.side !== "debit" ||
+          movement.reversalOf !== null ||
+          movement.reversedBy !== null ||
+          movement.openAmount === 0
+        )
+          throw partyError(texts, "dueNotOpen");
+        checkDueOn(dueOn, movement.date);
+      }
+      writeDue(movement, dueOn, version);
+      return toOpenDebt(
+        get<OpenRow>(`${WITH_DUE} WHERE m.id = ?`, movement.id) as OpenRow,
+        ctx.today()
+      );
+    });
+
+  const openDebts = ({
+    accountId,
+    today,
+  }: {
+    accountId: AccountId;
+    today?: string;
+  }): OpenDebt[] => {
+    requireAccount(accountId);
+    const day = dayOf("today", today);
+    return all<OpenRow>(
+      `${WITH_DUE} WHERE o.account_id = ? AND m.side = 'debit' ORDER BY ${BY_AGE}`,
+      accountId
+    ).map((row) => toOpenDebt(row, day));
+  };
+
+  // ----------------------------------------------------------------------- upsert ---
+  const sameAs = (movement: Movement, prepared: Prepared): boolean =>
+    movement.kind === prepared.kind &&
+    movement.side === prepared.side &&
+    movement.date === prepared.date &&
+    movement.amount === prepared.amount &&
+    movement.amountBase === prepared.amountBase &&
+    movement.rate === prepared.rate &&
+    movement.rateDate === prepared.rateDate &&
+    movement.reference === prepared.reference &&
+    movement.description === prepared.description;
+
+  const factsOf = (movement: Movement) => ({
+    accountId: movement.accountId,
+    sourceType: movement.sourceType,
+    sourceId: movement.sourceId,
+    kind: movement.kind,
+    side: movement.side,
+    amount: movement.amount,
+    date: movement.date,
+  });
+
+  const upsert = (spec: DebtSpec): SourceDebtResult =>
+    ctx.transaction(() => {
+      core.checkSource(spec.sourceType, spec.sourceId);
+      const account = requireAccount(spec.accountId);
+      const issues: FieldIssue[] = [];
+      if (!isCalendarDate(spec.date))
+        issues.push({ field: "date", message: errors.dateInvalid });
+      if (!(Number.isSafeInteger(spec.amount) && spec.amount >= 0))
+        issues.push({ field: "amount", message: errors.debtAmountInvalid });
+      if (issues.length > 0) throw invalid(issues);
+      if (typeof spec.dueOn === "string") checkDueOn(spec.dueOn, spec.date);
+      const current = findLive(spec.sourceType, spec.sourceId, account.id);
+      if (current !== null && spec.sideFixed && current.side !== spec.side)
+        throw partyError(texts, "sourceDebtConflict");
+      if (spec.amount === 0) {
+        if (current === null)
+          return {
+            change: "none",
+            movement: null,
+            previous: null,
+            allocations: [],
+          };
+        const due = dueRowOf(current.id);
+        if (due !== undefined) stores.itemDue.remove(due.id, due.version);
+        core.reverseMovement(current, {});
+        const allocations = settleAccount(account.id);
+        tell(
+          { type: "party.debt.removed", previous: current },
+          "party_movement",
+          current.id,
+          {
+            ...factsOf(current),
+            amount: 0,
+            previousAmount: current.amount,
+          }
+        );
+        return {
+          change: "removed",
+          movement: null,
+          previous: current,
+          allocations,
+        };
+      }
+      const prepared = core.prepare({
+        accountId: account.id,
+        date: spec.date,
+        kind: spec.kind,
+        side: spec.side,
+        amount: spec.amount,
+        ...(spec.rate === undefined ? {} : { rate: spec.rate }),
+        ...(spec.rateDate === undefined ? {} : { rateDate: spec.rateDate }),
+        sourceType: spec.sourceType,
+        sourceId: spec.sourceId,
+        reference: spec.reference,
+        description: spec.description,
+      });
+      if (current !== null && sameAs(current, prepared)) {
+        if (spec.dueOn !== undefined) writeDue(current, spec.dueOn);
+        return {
+          change: "none",
+          movement: core.requireMovement(current.id),
+          previous: current,
+          allocations: [],
+        };
+      }
+      if (current !== null) core.reverseMovement(current, {});
+      const inserted = core.insert(prepared, spec.origin);
+      const carried = current === null ? undefined : dueRowOf(current.id);
+      if (carried !== undefined)
+        stores.itemDue.update(carried.id, carried.version, {
+          movement_id: inserted.id,
+        });
+      if (spec.dueOn !== undefined) writeDue(inserted, spec.dueOn);
+      const allocations = settleAccount(account.id);
+      const movement = core.requireMovement(inserted.id);
+      if (current === null)
+        tell(
+          { type: "party.debt.created", movement },
+          "party_movement",
+          movement.id,
+          factsOf(movement)
+        );
+      else
+        tell(
+          { type: "party.debt.changed", movement, previous: current },
+          "party_movement",
+          movement.id,
+          {
+            ...factsOf(movement),
+            previousId: current.id,
+            previousAmount: current.amount,
+          }
+        );
+      return {
+        change: current === null ? "created" : "changed",
+        movement,
+        previous: current,
+        allocations,
+      };
+    });
+
+  const setSourceDebt = (input: SourceDebtInput): SourceDebtResult =>
+    upsert({
+      accountId: input.accountId,
+      sourceType: input.sourceType,
+      sourceId: input.sourceId,
+      kind: input.kind ?? "charge",
+      side: "debit",
+      sideFixed: true,
+      origin: "post",
+      amount: input.amount,
+      date: input.date,
+      reference: (input.reference ?? "").trim(),
+      description: (input.description ?? "").trim(),
+      dueOn: input.dueOn,
+      rate: input.rate,
+      rateDate: input.rateDate,
+    });
+
+  const removeSourceDebt = (key: SourceDebtKey): SourceDebtResult =>
+    ctx.transaction(() => {
+      const current = findLive(key.sourceType, key.sourceId, key.accountId);
+      return setSourceDebt({
+        ...key,
+        amount: 0 as Kurus,
+        date: current?.date ?? ctx.today(),
+      });
+    });
+
+  const setOpeningBalance = (input: OpeningBalanceInput): SourceDebtResult => {
+    const side = input.side ?? "debit";
+    if (side === "credit" && typeof input.dueOn === "string")
+      throw new TypeError(
+        "ledger.setOpeningBalance: an opening credit has no payment day; leave dueOn out"
+      );
+    return upsert({
+      accountId: input.accountId,
+      // The account is the opening balance's source: one live devir per account.
+      sourceType: PARTY_RECORD_TYPES.account,
+      sourceId: input.accountId,
+      kind: "opening",
+      side,
+      sideFixed: false,
+      origin: "opening",
+      amount: input.amount,
+      date: input.date,
+      reference: "",
+      description: (input.description ?? "").trim(),
+      dueOn: input.dueOn,
+      rate: input.rate,
+      rateDate: input.rateDate,
+    });
+  };
+
+  // ------------------------------------------------------------------------- reading ---
+  const accountSummary = (
+    accountId: AccountId,
+    { today }: { today?: string } = {}
+  ): AccountSummary => {
+    const account = requireAccount(accountId);
+    const debts = openDebts({
+      accountId,
+      ...(today === undefined ? {} : { today }),
+    });
+    const totals = get<{ debit: number; credit: number }>(
+      "SELECT debit, credit FROM party_balance WHERE account_id = ?",
+      accountId
+    );
+    const dueDates = debts
+      .map((debt) => debt.dueOn)
+      .filter((day): day is string => day !== null)
+      .sort();
+    const dueDate = dueDates[0] ?? null;
+    return {
+      accountId: account.id,
+      currency: account.currency,
+      balance: ((totals?.debit ?? 0) - (totals?.credit ?? 0)) as Kurus,
+      openItems: debts.length,
+      openAmount: debts.reduce(
+        (sum, debt) => sum + debt.movement.openAmount,
+        0
+      ) as Kurus,
+      oldestOpenDate: debts[0]?.movement.date ?? null,
+      dueDate,
+      overdueDays: overdueDaysOf(dueDate, dayOf("today", today)),
+    };
+  };
+
+  const debtors = ({
+    today,
+    search,
+    currency,
+    overdueOnly = false,
+    sort = "balance",
+    direction,
+    offset,
+    limit,
+  }: DebtorQuery = {}): { rows: DebtorRow[]; total: number } => {
+    const day = dayOf("today", today);
+    const order = DEBTOR_ORDER[sort];
+    if (order === undefined)
+      throw new RangeError(
+        `ledger.debtors: sort must be balance, name, oldest, due or overdue, received ${JSON.stringify(sort)}`
+      );
+    const dir =
+      direction ?? (sort === "balance" || sort === "overdue" ? "desc" : "asc");
+    if (dir !== "asc" && dir !== "desc")
+      throw new RangeError(
+        `ledger.debtors: direction must be asc or desc, received ${JSON.stringify(dir)}`
+      );
+    const where = [
+      "a.deleted_at IS NULL",
+      "c.deleted_at IS NULL",
+      "b.debit > b.credit",
+    ];
+    const params: SqlValue[] = [];
+    if (currency !== undefined) {
+      where.push("a.currency = ?");
+      params.push(currency);
+    }
+    if (overdueOnly) {
+      where.push("od.due < ?");
+      params.push(day);
+    }
+    // Each word matches the start of a word of the contact's search text (data contract §8.1).
+    for (const word of searchWords(search ?? "", 8)) {
+      where.push("(' ' || c.search) LIKE ?");
+      params.push(`% ${word}%`);
+    }
+    const rows = all<{
+      id: string;
+      contact_id: string;
+      name: string;
+      code: string;
+      currency: string;
+      balance: number;
+      oldest: string | null;
+      due: string | null;
+      total: number;
+    }>(
+      `WITH od AS (
+         SELECT o.account_id, MIN(m.date) AS oldest, MIN(d.due_on) AS due
+         FROM party_open_item o JOIN party_movement m ON m.id = o.movement_id
+         LEFT JOIN party_item_due d ON d.movement_id = m.id AND d.deleted_at IS NULL
+         WHERE m.side = 'debit' GROUP BY o.account_id)
+       SELECT a.id, a.contact_id, c.name, a.code, a.currency, b.debit - b.credit AS balance,
+         od.oldest, od.due, COUNT(*) OVER () AS total
+       FROM party_balance b JOIN party_account a ON a.id = b.account_id
+       JOIN party_contact c ON c.id = a.contact_id
+       LEFT JOIN od ON od.account_id = a.id
+       WHERE ${where.join(" AND ")}
+       ORDER BY ${order(dir.toUpperCase(), dir === "desc" ? "ASC" : "DESC")}
+       LIMIT ? OFFSET ?`,
+      ...params,
+      clamp(limit, 200, 2000),
+      offsetOf(offset)
+    );
+    return {
+      total: rows[0]?.total ?? 0,
+      rows: rows.map((row) => ({
+        accountId: row.id as AccountId,
+        contactId: row.contact_id as DebtorRow["contactId"],
+        name: row.name,
+        code: row.code,
+        currency: row.currency,
+        balance: row.balance as Kurus,
+        oldestOpenDate: row.oldest,
+        dueDate: row.due,
+        overdueDays: overdueDaysOf(row.due, day),
+      })),
+    };
+  };
+
+  const accountStatement = ({
+    accountId,
+    from,
+    to,
+  }: AccountStatementQuery): AccountStatement => {
+    const account = requireAccount(accountId);
+    const issues: FieldIssue[] = [];
+    if (from !== undefined && !isCalendarDate(from))
+      issues.push({ field: "from", message: errors.dateInvalid });
+    if (to !== undefined && !isCalendarDate(to))
+      issues.push({ field: "to", message: errors.dateInvalid });
+    if (
+      issues.length === 0 &&
+      from !== undefined &&
+      to !== undefined &&
+      from > to
+    )
+      issues.push({ field: "to", message: errors.rangeInvalid });
+    if (issues.length > 0) throw invalid(issues);
+    // A reversed movement and its reversal add up to nothing: the statement shows the live ones.
+    const opening =
+      from === undefined
+        ? 0
+        : (
+            get<{ total: number }>(
+              `SELECT COALESCE(SUM(CASE m.side WHEN 'debit' THEN m.amount ELSE -m.amount END), 0) AS total
+               FROM party_movement m WHERE m.account_id = ? AND ${LIVE} AND m.date < ?`,
+              account.id,
+              from
+            ) as { total: number }
+          ).total;
+    const rows = all<MovementRow>(
+      `${MOVEMENT_SELECT} WHERE m.account_id = ? AND ${LIVE} AND m.amount > 0
+         AND (? IS NULL OR m.date >= ?) AND (? IS NULL OR m.date <= ?)
+       ORDER BY ${BY_AGE}`,
+      account.id,
+      from ?? null,
+      from ?? null,
+      to ?? null,
+      to ?? null
+    );
+    return buildAccountStatement({
+      accountId: account.id,
+      currency: account.currency,
+      from: from ?? null,
+      to: to ?? null,
+      opening: opening as Kurus,
+      movements: rows.map(toMovement),
+      texts,
+    });
+  };
+
+  return {
+    setSourceDebt,
+    removeSourceDebt,
+    findSourceDebt,
+    setOpeningBalance,
+    setDue,
+    openDebts,
+    settle,
+    settleAccount,
+    accountSummary,
+    debtors,
+    accountStatement,
+  };
+};
+
+export { createDebtLedger };

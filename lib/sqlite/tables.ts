@@ -380,6 +380,23 @@ const allocationSpec = {
 } satisfies TableSpec & { currencyOf: string };
 const allocation = defineTable(allocationSpec);
 
+const itemDue = defineTable({
+  name: "party_item_due",
+  prefix: PREFIX,
+  class: "main",
+  columns: {
+    movement_id: { type: "id", references: "party_movement" },
+    account_id: {
+      type: "id",
+      references: "party_account",
+      specName: "hesap_id",
+    },
+    due_on: { type: "date", specName: "odeme_tarihi" },
+  },
+  description:
+    "The payment day (vade) agreed for an open debt: one live row per movement, moved to the debt's new movement when its amount is set again.",
+});
+
 const balance = defineTable({
   name: "party_balance",
   prefix: PREFIX,
@@ -449,6 +466,7 @@ const PARTY_TABLES = Object.freeze({
   member,
   movement,
   allocation,
+  itemDue,
   balance,
   openItem,
   paymentStat,

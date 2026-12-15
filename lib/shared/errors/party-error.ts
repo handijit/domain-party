@@ -47,6 +47,8 @@ const PARTY_REFUSAL_CODES: Readonly<
   movementNotFound: "NOT_FOUND",
   allocationNotFound: "NOT_FOUND",
   sourceConflict: "CONFLICT",
+  sourceDebtConflict: "CONFLICT",
+  dueNotOpen: "WRONG_STATUS",
   alreadyReversed: "WRONG_STATUS",
   reversalOfReversal: "WRONG_STATUS",
   fxNotReversible: "WRONG_STATUS",

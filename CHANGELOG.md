@@ -6,6 +6,45 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-15
+
+### Added
+
+- **Customer account (cari, E19, ORTAK §17, billing rule C4)** on the ledger:
+  - `ledger.setSourceDebt`, `removeSourceDebt`, `findSourceDebt`: one live debt movement per
+    source per account (a work order per payer), its whole amount set again as the record
+    changes: posted when missing, replaced by a reversal and a new movement when its amount,
+    date, label or kind changed, reversed at 0; the same values again change nothing. New kind
+    `charge` (`Borç`), the default.
+  - `ledger.settle` and `collect({ allocate: "oldest" })`: open credits close the open debits
+    oldest first (date, then the source's first posting); after every debt change the account is
+    settled, so a lowered debt's freed payment closes the next oldest debt and an advance closes
+    a later debt.
+  - `ledger.setOpeningBalance`: the account's one devir (debit or credit), `Devir` on the
+    statement.
+  - `ledger.setDue` and `ledger.openDebts`: the payment day (vade) of an open debt, set, set again
+    under its version or cleared; it follows the debt when set again; open debts with `overdue`
+    and `overdueDays` on a given day.
+  - `ledger.accountSummary` (balance, open items, oldest open date, earliest payment day,
+    overdue days), `ledger.debtors` (balance above zero; sorted, searched, filtered, paged) and
+    `ledger.accountStatement` (the live movements with their documents and a debt-positive
+    running balance, the balance before `from`); pure `buildAccountStatement`, `overdueDaysOf`.
+  - `onEvent` option and journal audit events: `party.debt.created`, `party.debt.changed`,
+    `party.debt.removed`, `party.due.set`, `party.due.cleared`, `party.account.settled`.
+  - Refusals `sourceDebtConflict` (`CONFLICT`), `dueNotOpen` (`WRONG_STATUS`), `debtAmountInvalid`,
+    `dueBeforeDate`, `rangeInvalid` (`INVALID`).
+- Schema step 3 (`PARTY_SCHEMA_VERSION` 3): `party_item_due` (main); a source is unique per
+  account (`party_movement_source_idx` on `source_type, source_id, account_id`) and
+  `party_movement_source_any_idx`.
+
+### Changed
+
+- `ledger.findBySource` answers the earliest live movement when a source has one on several
+  accounts.
+- Tests run against `@handijitcom/app-kit` 4.3 and `@handijitcom/ui` 4.5 (dev floors raised to the
+  locked versions); peers unchanged. The `sqlite` entry's gzip budget is 49.2 kB (the customer
+  account adds about 4 kB).
+
 ## [1.4.1] - 2026-12-15
 
 ### Changed

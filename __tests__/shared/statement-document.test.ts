@@ -3,6 +3,8 @@ import { describe, expect, test } from "vitest";
 
 import type { AccountId, StatementDocumentData } from "../../lib/index";
 import {
+  buildAccountStatement,
+  overdueDaysOf,
   PARTY_TEXTS,
   STATEMENT_TEMPLATE_KEY,
   statementDocumentData,
@@ -155,5 +157,38 @@ describe("the statement document", () => {
     );
     expect(missing).toEqual([]);
     expect(html).toContain("Devir &lt;{{x}}&gt; &amp; önceki");
+  });
+});
+
+describe("buildAccountStatement and overdueDaysOf", () => {
+  test("labels with the default texts; overdue only past the payment day", () => {
+    const statement = buildAccountStatement({
+      accountId: "a" as never,
+      currency: "TRY",
+      from: null,
+      to: null,
+      opening: 0 as never,
+      movements: [
+        {
+          id: "m1",
+          date: "2026-11-01",
+          kind: "collection",
+          side: "credit",
+          amount: 500,
+          sourceType: null,
+          sourceId: null,
+          reference: "",
+        } as never,
+      ],
+    });
+    expect(statement.rows[0]).toMatchObject({
+      documentType: "party.movement",
+      documentId: "m1",
+      documentLabel: "Tahsilat",
+      runningBalance: -500,
+    });
+    expect(overdueDaysOf(null, "2026-11-12")).toBe(0);
+    expect(overdueDaysOf("2026-11-12", "2026-11-12")).toBe(0);
+    expect(overdueDaysOf("2026-11-10", "2026-11-12")).toBe(2);
   });
 });

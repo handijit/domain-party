@@ -117,6 +117,7 @@ const PARTY_TEXTS = {
   sides: { debit: "Borç", credit: "Alacak" },
   movementKinds: {
     invoice: "Fatura",
+    charge: "Borç",
     return: "İade",
     collection: "Tahsilat",
     payment: "Ödeme",
@@ -250,6 +251,13 @@ const PARTY_TEXTS = {
       "Yalnızca aynı hesabın borç ve alacak hareketleri birbirini kapatır.",
     allocationClosed: "Geri alınmış hareket kapamaya girmez.",
     allocationExceeds: "Kapatılan tutar açık tutardan büyük olamaz.",
+    debtAmountInvalid: "Tutar sıfır ya da sıfırdan büyük olmalı.",
+    sourceDebtConflict:
+      "Bu kayıt bu hesaba alacak olarak yazılmış; borç olarak yeniden yazılamaz.",
+    dueBeforeDate: "Ödeme tarihi borcun tarihinden önce olamaz.",
+    dueNotOpen:
+      "Ödenmiş ya da geri alınmış borca ödeme tarihi verilemez; hesap dökümünü yenileyin.",
+    rangeInvalid: "Başlangıç tarihi bitiş tarihinden sonra olamaz.",
     riskExceeded:
       "Bu işlemle hesabın riski limiti {amount} aşıyor (limit {limit}).",
     taxProfileInvalid: "Vergi profilini listeden seçin.",

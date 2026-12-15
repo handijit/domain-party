@@ -51,6 +51,11 @@ const bob = party.contacts.save({ kind: "customer", name: "Bob", preferredChanne
 party.contacts.remove(bob.id, bob.version);
 if (party.contacts.restore(bob.id, bob.version + 1).preferredChannel !== "sms" || party.accounts.forContact(bob.id).length !== 1)
   throw new Error("ESM: a removed contact did not come back");
+const wo = { accountId: account, sourceType: "workorder.work_order", sourceId: "0193a3c4-7e21-7a3b-9c4d-2f1e0b9a8c72" };
+party.ledger.setSourceDebt({ ...wo, amount: 20_000, date: "2026-11-06" });
+party.ledger.setSourceDebt({ ...wo, amount: 20_000, date: "2026-11-06" });
+if (party.ledger.accountSummary(account).balance !== 120_000 || party.ledger.debtors().total !== 1)
+  throw new Error("ESM: the customer account is broken");
 console.log("@handijitcom/domain-party, /sqlite, /testing: ESM OK");
 JS
 
@@ -64,7 +69,7 @@ const { createMemoryCashBridge } = require("@handijitcom/domain-party/testing");
 
 if (validateContact({ kind: "customer" }).issues[0].message !== PARTY_TEXTS.errors.nameRequired)
   throw new Error("CJS: the pure entry is broken");
-if (PARTY_SCHEMA_VERSION !== 2 || statementTemplate().key !== "party.statement" || typeof createMemoryCashBridge().record !== "function")
+if (PARTY_SCHEMA_VERSION !== 3 || statementTemplate().key !== "party.statement" || typeof createMemoryCashBridge().record !== "function")
   throw new Error("CJS: the sqlite or testing entry is broken");
 const amount = renderToStaticMarkup(createElement(Amount, { value: -150, currency: "TRY", isSigned: true }));
 if (!amount.includes("hd-party-amount--credit") || typeof ContactCard !== "function")

@@ -19,6 +19,7 @@ import type {
   PartyTexts,
   CashBridge,
   ContactId,
+  PartyLedgerEvent,
 } from "@handijitcom/domain-party";
 
 import { PARTY_TABLES } from "./tables";
@@ -55,6 +56,12 @@ type PartyStoreOptions = {
    * own references (documents, sector records) from `fromId` to `toId` (data contract §3.2).
    */
   onContactMerge?: (fromId: ContactId, toId: ContactId) => void;
+  /**
+   * Told of each change of the customer account (a source's debt set, removed or changed, a
+   * payment day set or cleared, an account settled) inside the write's transaction; the same
+   * change is in data's journal as an audit event of the same type.
+   */
+  onEvent?: (event: PartyLedgerEvent) => void;
 };
 
 /** The record stores of the module's synced tables (`@handijitcom/data`'s `createStore`). */
@@ -71,6 +78,7 @@ type PartyStores = {
   member: Store;
   movement: Store;
   allocation: Store;
+  itemDue: Store;
 };
 
 /** What every part of the store shares. */
@@ -98,6 +106,7 @@ type StoreContext = {
   uniqueTaxNumber: boolean;
   hasPermission: (key: string) => boolean;
   onContactMerge: (fromId: ContactId, toId: ContactId) => void;
+  onEvent: (event: PartyLedgerEvent) => void;
 };
 
 /** The series key of contact codes in `data_sequence`. */
@@ -115,6 +124,7 @@ const createContext = (
     codes = {},
     hasPermission = () => false,
     onContactMerge = () => undefined,
+    onEvent = () => undefined,
   }: PartyStoreOptions
 ): StoreContext => {
   for (const kind of kinds) {
@@ -162,6 +172,7 @@ const createContext = (
       member: store(PARTY_TABLES.member),
       movement: store(PARTY_TABLES.movement),
       allocation: store(PARTY_TABLES.allocation),
+      itemDue: store(PARTY_TABLES.itemDue),
     },
     sequences: createSequences(data),
     codes: { prefix: codes.prefix ?? "C", width: codes.width ?? 5 },
@@ -172,6 +183,7 @@ const createContext = (
     uniqueTaxNumber,
     hasPermission,
     onContactMerge,
+    onEvent,
   };
 };
 

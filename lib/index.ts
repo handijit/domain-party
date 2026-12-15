@@ -109,6 +109,11 @@ export {
   isMovementKindName,
 } from "./shared/ledger/movement-kinds";
 export { buildStatement, weightedAverageDays } from "./shared/ledger/statement";
+export {
+  buildAccountStatement,
+  overdueDaysOf,
+} from "./shared/ledger/account-statement";
+export type { AccountStatementInput } from "./shared/ledger/account-statement";
 export type { StatementInput } from "./shared/ledger/statement";
 export {
   STATEMENT_TEMPLATE_KEY,
@@ -187,6 +192,19 @@ export type {
   TagId,
 } from "./types/ids";
 export type {
+  AccountStatement,
+  AccountStatementQuery,
+  AccountStatementRow,
+  AccountSummary,
+  DebtorQuery,
+  DebtorRow,
+  OpenDebt,
+  OpeningBalanceInput,
+  PartyLedgerEvent,
+  SetDueInput,
+  SourceDebtInput,
+  SourceDebtKey,
+  SourceDebtResult,
   AgingQuery,
   AgingRow,
   Allocation,

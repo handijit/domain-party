@@ -1,6 +1,9 @@
 /** The movement kinds every store knows; a host adds its own (`dues`, `progress_payment`). */
 const MOVEMENT_KINDS: readonly string[] = [
   "invoice",
+  // A debt the work itself makes (a work order, a ticket, a sale), set again as it changes
+  // (`ledger.setSourceDebt`); an invoice of the same work writes no second debt (ORTAK §17).
+  "charge",
   "return",
   "collection",
   "payment",

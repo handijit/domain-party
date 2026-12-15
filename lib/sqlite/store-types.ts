@@ -44,6 +44,17 @@ import type {
   AccountMemberInput,
   AccountMemberId,
   LedgerService,
+  AccountStatement,
+  AccountStatementQuery,
+  AccountSummary,
+  DebtorQuery,
+  DebtorRow,
+  OpenDebt,
+  OpeningBalanceInput,
+  SetDueInput,
+  SourceDebtInput,
+  SourceDebtKey,
+  SourceDebtResult,
   PostingInput,
   Movement,
   OpeningInput,
@@ -370,6 +381,34 @@ type LedgerApi = LedgerService & {
   ) => Allocation[];
   /** How much of each source's live movement is paid (a plan's installments). */
   settlements: (query: SettlementQuery) => SettlementResult;
+  /**
+   * Sets a source's whole debt on the account (E19, ORTAK §17): posted when missing, replaced
+   * (reversal and a new movement, the payment day carried) when its amount, date, label or kind
+   * changed, reversed at 0; then the account is settled oldest first, so a lowered debt's freed
+   * payment closes the next oldest debt. The same values again change nothing.
+   */
+  setSourceDebt: (input: SourceDebtInput) => SourceDebtResult;
+  /** `setSourceDebt` at 0: the source was cancelled. */
+  removeSourceDebt: (key: SourceDebtKey) => SourceDebtResult;
+  /** The source's live movement on this account, or null. */
+  findSourceDebt: (key: SourceDebtKey) => Movement | null;
+  /** The account's one opening balance (devir, `Devir` on the statement), set as a source's debt. */
+  setOpeningBalance: (input: OpeningBalanceInput) => SourceDebtResult;
+  /** Sets or clears the payment day (vade) of an open debt; answers it judged on today. */
+  setDue: (input: SetDueInput) => OpenDebt;
+  /** The account's open debts, oldest first (date, then age), judged on `today` (default today). */
+  openDebts: (query: { accountId: AccountId; today?: string }) => OpenDebt[];
+  /** Matches the account's open credits with its open debits, oldest first; the matches made. */
+  settle: (accountId: AccountId) => Allocation[];
+  /** The account's state (Güncel borç): balance, open debts, oldest, payment day, overdue days. */
+  accountSummary: (
+    accountId: AccountId,
+    options?: { today?: string }
+  ) => AccountSummary;
+  /** The accounts that owe (Borçlular): balance above zero, sorted, searched and paged. */
+  debtors: (query?: DebtorQuery) => { rows: DebtorRow[]; total: number };
+  /** The customer's statement (Hesap): the live movements with their documents and balance. */
+  accountStatement: (query: AccountStatementQuery) => AccountStatement;
 };
 /** The module's store over the host's data context. */
 type PartyStore = {

@@ -337,6 +337,34 @@ ALTER TABLE party_contact ADD COLUMN source TEXT NOT NULL DEFAULT '';
 `;
 
 /**
+ * The third step (version 3, 1.5.0, E19): the customer account (cari, ORTAK §17).
+ *
+ * - A source is posted once per account (`party_movement_source_idx` takes `account_id`), so a
+ *   work order is one debt movement per payer; `party_movement_source_any_idx` finds every
+ *   movement a source ever wrote (a debt set again keeps its age).
+ * - `party_item_due` (`party.item_due`, main): the payment day (vade) agreed for an open debt,
+ *   one live row per movement; set again or cleared, it follows the debt when its amount is set
+ *   again.
+ */
+const PARTY_SCHEMA_STEP_3_SQL = `
+DROP INDEX party_movement_source_idx;
+CREATE UNIQUE INDEX party_movement_source_idx ON party_movement (source_type, source_id, account_id)
+  WHERE source_type IS NOT NULL AND reversal_of IS NULL AND reversed_by IS NULL;
+CREATE INDEX party_movement_source_any_idx ON party_movement (source_type, source_id, account_id)
+  WHERE source_type IS NOT NULL;
+
+CREATE TABLE party_item_due (
+  ${COMMON_COLUMNS_SQL},
+  movement_id TEXT NOT NULL REFERENCES party_movement (id),
+  account_id TEXT NOT NULL REFERENCES party_account (id),
+  due_on TEXT NOT NULL
+);
+CREATE UNIQUE INDEX party_item_due_movement_idx ON party_item_due (movement_id)
+  WHERE deleted_at IS NULL;
+CREATE INDEX party_item_due_account_idx ON party_item_due (account_id) WHERE deleted_at IS NULL;
+`;
+
+/**
  * Every step, in order: step `n` takes the tables from version `n - 1` to `n`. An engine's
  * migration chain names these (or `PARTY_MODULE`), never one version's SQL alone, so that it
  * keeps up when a version is added.
@@ -344,6 +372,7 @@ ALTER TABLE party_contact ADD COLUMN source TEXT NOT NULL DEFAULT '';
 const PARTY_SCHEMA_STEPS: readonly ModuleStep[] = Object.freeze([
   PARTY_SCHEMA_SQL,
   PARTY_SCHEMA_STEP_2_SQL,
+  PARTY_SCHEMA_STEP_3_SQL,
 ]);
 
 /** The version this package's store expects. */

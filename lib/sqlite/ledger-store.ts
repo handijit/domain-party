@@ -68,6 +68,7 @@ import { minorUnitOf } from "@handijitcom/tr-codes";
 
 import { baseAmountOf, baseShareOf, isBaseOf } from "./base-amount";
 import { invalid } from "./account-store";
+import { createDebtLedger } from "./debt-ledger";
 import type { StoreContext } from "./context";
 import type { Readers } from "./readers";
 import {
@@ -108,7 +109,7 @@ const opposite = (side: MovementSide): MovementSide =>
   side === "debit" ? "credit" : "debit";
 
 /** A movement's settled fields, ready to insert. */
-type Prepared = {
+export type Prepared = {
   account: Account;
   date: string;
   dueDate: string;
@@ -180,7 +181,8 @@ const createLedgerStore = (ctx: StoreContext, readers: Readers): LedgerApi => {
   ): Movement | null => {
     const row = get<MovementRow>(
       `${MOVEMENT_SELECT} WHERE m.source_type = ? AND m.source_id = ?
-         AND m.reversal_of IS NULL AND m.reversed_by IS NULL`,
+         AND m.reversal_of IS NULL AND m.reversed_by IS NULL
+       ORDER BY m.created_at, m.id LIMIT 1`,
       sourceType,
       sourceId
     );
@@ -240,6 +242,23 @@ const createLedgerStore = (ctx: StoreContext, readers: Readers): LedgerApi => {
     }
   };
 
+  /** A source's type and id: both or neither, a record type and a UUIDv7 (a caller's mistake). */
+  const checkSource = (
+    sourceType: string | null,
+    sourceId: string | null
+  ): void => {
+    if ((sourceType === null) !== (sourceId === null))
+      throw new TypeError("ledger: pass sourceType and sourceId together");
+    if (sourceType !== null && !RECORD_TYPE.test(sourceType))
+      throw new TypeError(
+        `ledger: sourceType must be a record type such as "treasury.movement", received ${JSON.stringify(sourceType)}`
+      );
+    if (sourceId !== null && !isId(sourceId))
+      throw new TypeError(
+        `ledger: sourceId must be the record's UUIDv7, received ${JSON.stringify(sourceId)}`
+      );
+  };
+
   const prepare = (input: PostingInput): Prepared => {
     if (!ctx.kinds.has(input.kind))
       throw new TypeError(
@@ -251,16 +270,7 @@ const createLedgerStore = (ctx: StoreContext, readers: Readers): LedgerApi => {
       );
     const sourceType = input.sourceType ?? null;
     const sourceId = input.sourceId ?? null;
-    if ((sourceType === null) !== (sourceId === null))
-      throw new TypeError("ledger: pass sourceType and sourceId together");
-    if (sourceType !== null && !RECORD_TYPE.test(sourceType))
-      throw new TypeError(
-        `ledger: sourceType must be a record type such as "treasury.movement", received ${JSON.stringify(sourceType)}`
-      );
-    if (sourceId !== null && !isId(sourceId))
-      throw new TypeError(
-        `ledger: sourceId must be the record's UUIDv7, received ${JSON.stringify(sourceId)}`
-      );
+    checkSource(sourceType, sourceId);
     const account = requireAccount(input.accountId);
     const foreign = account.currency !== BASE_CURRENCY;
     const issues: FieldIssue[] = [];
@@ -715,6 +725,16 @@ const createLedgerStore = (ctx: StoreContext, readers: Readers): LedgerApi => {
       return credits.flatMap(against);
     });
 
+  // ------------------------------------------------------------ the customer account ---
+  const debts = createDebtLedger(ctx, readers, {
+    checkSource,
+    prepare,
+    insert,
+    reverseMovement,
+    allocate,
+    requireMovement,
+  });
+
   // ------------------------------------------------------------------- collect and pay ---
   const cashMovement = (
     input: CashMovementInput,
@@ -795,7 +815,9 @@ const createLedgerStore = (ctx: StoreContext, readers: Readers): LedgerApi => {
           ? []
           : plan === "auto"
             ? autoAllocate(movement.accountId, { movementId: movement.id })
-            : allocateTargets(movement, plan);
+            : plan === "oldest"
+              ? debts.settleAccount(movement.accountId)
+              : allocateTargets(movement, plan);
       return {
         movement: requireMovement(movement.id),
         cash: record,
@@ -1675,6 +1697,16 @@ const createLedgerStore = (ctx: StoreContext, readers: Readers): LedgerApi => {
     rebuildPaymentStats,
     settlements,
     rebuildBalances,
+    setSourceDebt: debts.setSourceDebt,
+    removeSourceDebt: debts.removeSourceDebt,
+    findSourceDebt: debts.findSourceDebt,
+    setOpeningBalance: debts.setOpeningBalance,
+    setDue: debts.setDue,
+    openDebts: debts.openDebts,
+    settle: debts.settle,
+    accountSummary: debts.accountSummary,
+    debtors: debts.debtors,
+    accountStatement: debts.accountStatement,
   };
 };
 

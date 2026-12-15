@@ -457,8 +457,12 @@ type CashMovementInput = {
   method?: string;
   reference?: string;
   description?: string;
-  /** `auto` (default): oldest due first; `none`: leave it open; or the items to close. */
-  allocate?: "auto" | "none" | readonly AllocationTarget[];
+  /**
+   * `auto` (default): oldest due first; `oldest`: the account's open credits to its oldest open
+   * debits by date (`settle`, the customer account's rule); `none`: leave it open; or the items
+   * to close.
+   */
+  allocate?: "auto" | "oldest" | "none" | readonly AllocationTarget[];
 };
 /** What `ledger.collect` and `ledger.pay` return. */
 type CashMovementResult = {
@@ -591,9 +595,232 @@ type LedgerService = {
   rebuildBalances: (accountIds?: readonly AccountId[]) => RebuildResult;
 };
 
+/**
+ * What `ledger.setSourceDebt` takes (E19, ORTAK §17): the debt a record (a work order, a
+ * ticket, a sale) owes on one account, set again whenever the record changes. One live movement
+ * per source per account.
+ */
+type SourceDebtInput = {
+  accountId: AccountId;
+  /** The record's type (`workorder.work_order`). */
+  sourceType: string;
+  /** Its UUIDv7. */
+  sourceId: string;
+  /** The whole debt now, in the account's currency's minor unit; 0 removes the debt. */
+  amount: Kurus;
+  /** `YYYY-MM-DD`: the day the debt counts from (its age). */
+  date: string;
+  /** The document's label on the statement (`İE-000123`); default the kind's name. */
+  reference?: string;
+  description?: string;
+  /** A debit movement kind; default `charge`. */
+  kind?: string;
+  /** The payment day (vade): a date sets it, null clears it, left out keeps it. */
+  dueOn?: string | null;
+  /** Required for an account in another currency, as `post` takes it. */
+  rate?: Rate6;
+  rateDate?: string | null;
+};
+/** What `ledger.setOpeningBalance` takes: the account's one opening balance (devir). */
+type OpeningBalanceInput = {
+  accountId: AccountId;
+  date: string;
+  /** 0 removes the opening balance. */
+  amount: Kurus;
+  /** `debit` (default): the customer owed this before (önceki borcu); `credit`: we owed them. */
+  side?: MovementSide;
+  description?: string;
+  /** The payment day of an opening debt, as `SourceDebtInput.dueOn`. */
+  dueOn?: string | null;
+  rate?: Rate6;
+  rateDate?: string | null;
+};
+/** What setting a source's debt (or the opening balance) did. */
+type SourceDebtResult = {
+  /** `none`: the same values were set again; only the payment day may have changed. */
+  change: "created" | "changed" | "removed" | "none";
+  /** The live movement now, or null when removed (or never there). */
+  movement: Movement | null;
+  /** The live movement before, or null when created. */
+  previous: Movement | null;
+  /** The matches the account's settling made (`ledger.settle`). */
+  allocations: Allocation[];
+};
+/** What `ledger.findSourceDebt` takes. */
+type SourceDebtKey = {
+  accountId: AccountId;
+  sourceType: string;
+  sourceId: string;
+};
+/** What `ledger.setDue` takes. */
+type SetDueInput = {
+  /** An open debit of the account. */
+  movementId: MovementId;
+  /** `YYYY-MM-DD`, not before the debt's date; null clears it. */
+  dueOn: string | null;
+  /** The payment day's `dueVersion`, for the optimistic lock; left out: the current one. */
+  version?: number;
+};
+/** An open debt with its payment day (vade), judged on `today`. */
+type OpenDebt = {
+  movement: Movement;
+  /** The agreed payment day, or null: none agreed, never overdue. */
+  dueOn: string | null;
+  /** The payment day's version (`setDue`'s lock), or null. */
+  dueVersion: number | null;
+  /** `dueOn` is before today. */
+  overdue: boolean;
+  /** Days from `dueOn` to today when overdue, else 0. */
+  overdueDays: number;
+};
+/** An account's state for the customer page and the work order's side card (Güncel borç). */
+type AccountSummary = {
+  accountId: AccountId;
+  currency: string;
+  /** Debit minus credit: above zero the customer owes (Borcu), below we owe (Alacaklı). */
+  balance: Kurus;
+  /** The open debts' count. */
+  openItems: number;
+  /** What the open debts hold together. */
+  openAmount: Kurus;
+  /** The oldest open debt's date, or null. */
+  oldestOpenDate: string | null;
+  /** The earliest payment day among the open debts, or null. */
+  dueDate: string | null;
+  /** Days `dueDate` is past on today, 0 when not past. */
+  overdueDays: number;
+};
+/** What `ledger.debtors` takes. */
+type DebtorQuery = {
+  /** The day overdue is judged on; default today. */
+  today?: string;
+  /** Words matched against the contact's name, code, tax number and phone. */
+  search?: string;
+  /** Default every currency (each row's amounts are in its own). */
+  currency?: string;
+  /** Only accounts with a payment day past on today. Default false. */
+  overdueOnly?: boolean;
+  /** Default `balance`. `overdue` orders by the earliest payment day. */
+  sort?: "balance" | "name" | "oldest" | "due" | "overdue";
+  /** Default `desc` for `balance` and `overdue` (most first), else `asc`. */
+  direction?: "asc" | "desc";
+  offset?: number;
+  /** Default 200, at most 2 000. */
+  limit?: number;
+};
+/** A row of the debtors list (Borçlular). */
+type DebtorRow = {
+  accountId: AccountId;
+  contactId: ContactId;
+  /** The contact's name. */
+  name: string;
+  /** The account's code. */
+  code: string;
+  currency: string;
+  /** Above zero. */
+  balance: Kurus;
+  oldestOpenDate: string | null;
+  dueDate: string | null;
+  overdueDays: number;
+};
+/** What `ledger.accountStatement` takes. */
+type AccountStatementQuery = {
+  accountId: AccountId;
+  /** First day; default the first movement. */
+  from?: string;
+  /** Last day; default the last movement. */
+  to?: string;
+};
+/** A row of the customer's statement (Hesap): one live movement, a link to its document. */
+type AccountStatementRow = {
+  /** The movement's id. */
+  id: MovementId;
+  date: string;
+  kind: string;
+  /** The record the row opens: the movement's source type, or `party.movement` without one. */
+  documentType: string;
+  /** The source's id, or the movement's. */
+  documentId: string;
+  /** The movement's reference, or its kind's name (`Devir`, `Tahsilat`). */
+  documentLabel: string;
+  debit: Kurus;
+  credit: Kurus;
+  /** Debit-positive, after this row. */
+  runningBalance: Kurus;
+};
+/**
+ * The customer's statement (hesap dökümü): the live movements only (a debt set again shows its
+ * current amount once; a reversed movement and its reversal are left out), in the account's
+ * currency.
+ */
+type AccountStatement = {
+  accountId: AccountId;
+  currency: string;
+  from: string | null;
+  to: string | null;
+  /** The balance before `from` (the opening line), 0 without `from`. */
+  opening: Kurus;
+  rows: AccountStatementRow[];
+  debitTotal: Kurus;
+  creditTotal: Kurus;
+  /** The balance after the last row. */
+  closing: Kurus;
+};
+/**
+ * What the ledger tells `onEvent` (and writes to the journal as an audit event) inside the
+ * write's transaction.
+ */
+type PartyLedgerEvent =
+  | {
+      /** A source's debt (or the opening balance) was posted. */
+      readonly type: "party.debt.created";
+      readonly movement: Movement;
+    }
+  | {
+      /** Its amount, date, label or kind was set again: the movement was replaced. */
+      readonly type: "party.debt.changed";
+      readonly movement: Movement;
+      readonly previous: Movement;
+    }
+  | {
+      /** Its amount reached 0 or the source was cancelled: the movement was reversed. */
+      readonly type: "party.debt.removed";
+      readonly previous: Movement;
+    }
+  | {
+      readonly type: "party.due.set";
+      readonly movementId: MovementId;
+      readonly accountId: AccountId;
+      readonly dueOn: string;
+    }
+  | {
+      readonly type: "party.due.cleared";
+      readonly movementId: MovementId;
+      readonly accountId: AccountId;
+    }
+  | {
+      /** Open credits matched to the oldest open debts (`settle`). */
+      readonly type: "party.account.settled";
+      readonly accountId: AccountId;
+      readonly allocations: readonly Allocation[];
+    };
+
 /** A due rule in words ("30 gün vadeli", "Peşin"). */
 
 export type {
+  AccountStatement,
+  AccountStatementQuery,
+  AccountStatementRow,
+  AccountSummary,
+  DebtorQuery,
+  DebtorRow,
+  OpenDebt,
+  OpeningBalanceInput,
+  PartyLedgerEvent,
+  SetDueInput,
+  SourceDebtInput,
+  SourceDebtKey,
+  SourceDebtResult,
   AgingQuery,
   AgingRow,
   Allocation,
