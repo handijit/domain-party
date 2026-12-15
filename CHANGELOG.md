@@ -6,6 +6,13 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-15
+
+### Changed
+
+- Accepts `@handijitcom/app-kit` 4 (peer `^1.0.0 || ^2.0.0 || ^3.0.0 || ^4.0.0`): 4.0 removed only the feature
+  switches and the menu limit, which this package never used.
+
 ## [1.4.0] - 2026-12-15
 
 ### Changed
