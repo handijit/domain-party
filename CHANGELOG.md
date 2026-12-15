@@ -6,6 +6,14 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-15
+
+### Changed
+
+- Accepts `@handijitcom/app-kit` 3 (peer `^1.0.0 || ^2.0.0 || ^3.0.0`); tests run
+  against it. The smoke test installs the peers at the lockfile's versions
+  (`@handijitcom/config`'s `handijit-smoke-install`).
+
 ## [1.3.0] - 2026-12-15
 
 ### Changed
