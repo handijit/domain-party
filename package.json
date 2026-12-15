@@ -168,7 +168,7 @@
     "@handijitcom/data": "^2.1.0",
     "@handijitcom/date": "^1.0.0",
     "@handijitcom/decimal": "^1.0.0",
-    "@handijitcom/doc-template": "^1.3.0",
+    "@handijitcom/doc-template": "^1.3.1",
     "@handijitcom/document-theme": "^1.4.0",
     "@handijitcom/formula": "^1.0.0",
     "@handijitcom/print": "^1.3.0",

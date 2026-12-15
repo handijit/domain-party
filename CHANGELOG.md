@@ -41,8 +41,8 @@ All notable changes to this package are documented here. The format follows
 
 - `ledger.findBySource` answers the earliest live movement when a source has one on several
   accounts.
-- Tests run against `@handijitcom/app-kit` 4.3 and `@handijitcom/ui` 4.5 (dev floors raised to the
-  locked versions); peers unchanged. The `sqlite` entry's gzip budget is 49.2 kB (the customer
+- Tests run against `@handijitcom/app-kit` 4.3, `@handijitcom/ui` 4.5 and
+  `@handijitcom/doc-template` 1.3.1 (dev floors raised to the locked versions); peers unchanged. The `sqlite` entry's gzip budget is 49.2 kB (the customer
   account adds about 4 kB).
 
 ## [1.4.1] - 2026-12-15
