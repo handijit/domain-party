@@ -6,6 +6,12 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.5.2] - 2026-12-18
+
+### Changed
+
+- Works with `@handijitcom/app-kit` 6 (peer `|| ^6.0.0`): Back is now the shell's (owner, 18 Dec 2026, S1).
+
 ## [1.5.1] - 2026-12-16
 
 ### Changed
