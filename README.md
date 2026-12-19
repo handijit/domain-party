@@ -187,12 +187,12 @@ its ledger. It keeps no stock, prices or documents of its own; those packages na
 
 ## Customer account (cari)
 
-ORTAK §17 (D40): a customer's **Güncel borç** is the work itself (every work-order line as soon
+ORTAK §17: a customer's **Güncel borç** is the work itself (every work-order line as soon
 as it is added, rejected or postponed lines left out) + the opening balance (devir) − the
 collections. An invoice of the same work writes no second debt; debt exists without an invoice.
 
 ```ts
-// Each time the work order's counted lines change (the engine's billing rule C4):
+// Each time the work order's counted lines change (the service engine's billing rule, §5.2 billing):
 party.ledger.setSourceDebt({
   accountId, // the payer's account
   sourceType: "workorder.work_order",
@@ -304,7 +304,7 @@ stylesheet uses ui's design tokens only.
 
 ### The statement document
 
-Every document of a program comes from the shared mechanism (D25, D26, D29): this package gives
+Every document of a program comes from the shared mechanism (ORTAK §15): this package gives
 the template and the data, the program renders and prints them.
 
 ```ts
@@ -329,7 +329,7 @@ const printed = templates.render(
 );
 ```
 
-`company` is the program's own (`data_company`, D30); the theme's letterhead and footer print
+`company` is the program's own (`data_company`), never Han Dijit's; the theme's letterhead and footer print
 it. `statementTemplate(texts?)` takes its headings from the texts.
 
 ### Testing (`@handijitcom/domain-party/testing`)
@@ -386,7 +386,7 @@ The archive package was never published to a program, so 1.0.0 takes these chang
 | tag tones `success`, `warning`, `highlight`                        | ui 3's `neutral`, `ink`, `danger`, `info`                                     |
 | `hd-cari-*` classes                                                | `hd-party-*`                                                                  |
 | `StatementDocument`, `statementPrintHtml` (own print style)        | `statementTemplate` + `statementDocumentData` for `@handijitcom/doc-template` |
-| parent and link kind `dealer`                                      | removed (K8: no dealer type)                                                  |
+| parent and link kind `dealer`                                      | removed (no dealer type)                                                      |
 | `copyLegacyContacts`                                               | removed (no program keeps old files)                                          |
 
 ## Bundle size

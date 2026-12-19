@@ -6,7 +6,7 @@ import type { PartyStore } from "../../lib/sqlite";
 import { createMemoryCashBridge } from "../../lib/testing";
 import { k, openStore, r, sourceId } from "../support/db";
 
-// The customer account (cari, E19, ORTAK §17, C4): a work order's debt as soon as a line is
+// The customer account (cari, E19, ORTAK §17): a work order's debt as soon as a line is
 // added, set again as lines change; devir; payments to the oldest debt; vade and overdue.
 
 const WO1 = sourceId(1);

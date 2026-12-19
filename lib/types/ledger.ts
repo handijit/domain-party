@@ -277,7 +277,7 @@ type PaymentStatsOptions = {
   /** Fewer closed items than this falls back on the group; default 5, 0 never does. */
   minClosed?: number;
   /**
-   * The debit kinds counted as items; default `["invoice"]` (bookkeeping K12: the invoices
+   * The debit kinds counted as items; default `["invoice"]` (the invoices
    * closed). Only the default's figures are cached.
    */
   kinds?: readonly string[];

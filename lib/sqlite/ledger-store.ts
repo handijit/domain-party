@@ -102,7 +102,7 @@ const PAYING_CREDIT_KINDS: readonly string[] = [
 const PAYING_CREDIT_SQL = PAYING_CREDIT_KINDS.map((kind) => `'${kind}'`).join(
   ", "
 );
-/** The debit kinds `paymentStats` counts as items unless asked for others: invoices (K12). */
+/** The debit kinds `paymentStats` counts as items unless asked for others: invoices. */
 const STAT_ITEM_KINDS: readonly string[] = ["invoice"];
 
 const opposite = (side: MovementSide): MovementSide =>

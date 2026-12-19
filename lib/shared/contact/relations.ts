@@ -12,7 +12,7 @@ const LINK_KINDS: readonly string[] = [
   "pickup",
   "representative",
   // The parent account's kinds as a bond (üst hesap): a flat's site management, a branch's
-  // chain, a vehicle owner's fleet, a firm's corporate account (no dealer kind: K8).
+  // chain, a vehicle owner's fleet, a firm's corporate account (no dealer kind).
   "site_management",
   "chain",
   "fleet",

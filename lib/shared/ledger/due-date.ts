@@ -4,7 +4,7 @@ import { addDays, getDaysInMonth } from "@handijitcom/date";
 import type { DueRule } from "../../types/contact";
 
 // A due rule is the account's business rule, so it lives here; the days it counts are plain
-// calendar days, moved by `@handijitcom/date` (the one owner of calendar arithmetic, D9).
+// calendar days, moved by `@handijitcom/date` (the one owner of calendar arithmetic, ORTAK §5).
 const calendarDay = (year: number, month: number, day: number): string =>
   `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 

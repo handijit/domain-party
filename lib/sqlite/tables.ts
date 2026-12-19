@@ -275,7 +275,7 @@ const account = defineTable({
   },
   search: ["code", "name"],
   description:
-    "A cari hesap (D4): a contact's account in one currency, with its due rule and credit limit.",
+    "A cari hesap: a contact's account in one currency, with its due rule and credit limit.",
 });
 
 const member = defineTable({

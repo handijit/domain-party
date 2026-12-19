@@ -403,7 +403,7 @@ const migratePartySchema = (
 
 /**
  * The module as an engine's migration chain takes it (`@handijitcom/engine-kit`'s
- * `defineEngineModule`, PAKET_KATALOGU K1): every engine on the contacts declares it from here,
+ * `defineEngineModule`): every engine on the contacts declares it from here,
  * so its name, layer, tables and steps never drift between engines. It references no other
  * module's tables (`after` is empty); `party_schema`, the version table, is among the tables.
  */

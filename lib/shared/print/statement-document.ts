@@ -17,7 +17,7 @@ type StatementDocumentInput = {
   contact: Contact;
   /** The statement's account; its code and name head the party box when given. */
   account?: Account | null;
-  /** The program's own company (`data_company`), for the letterhead and the footer (D30). */
+  /** The program's own company (`data_company`), for the letterhead and the footer. */
   company: DocumentCompany;
   /** `YYYY-MM-DD` printed as the issue date. */
   printedOn: string;
@@ -150,7 +150,7 @@ const text = (value: string): string =>
 
 /**
  * The statement's template for `@handijitcom/doc-template` (A4, the theme's letterhead, field
- * boxes, line table and totals; no look of its own, D29): install it in the program's template
+ * boxes, line table and totals; no look of its own): install it in the program's template
  * store with the program's other documents. Its headings are the texts' (`PARTY_TEXTS` by
  * default); a user may change the installed template like any other.
  */

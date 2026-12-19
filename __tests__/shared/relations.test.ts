@@ -92,7 +92,7 @@ describe("periods and kinds", () => {
       "Üst hesap",
     ]);
     expect(PARENT_KINDS.every(isParentKind)).toBe(true);
-    // No dealer kind (K8).
+    // No dealer kind: a fleet or corporate account is a party account type.
     expect(isParentKind("dealer")).toBe(false);
     expect(LINK_KINDS).not.toContain("dealer");
     expect(isParentKind("branch")).toBe(false);
