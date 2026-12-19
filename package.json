@@ -1,6 +1,6 @@
 {
   "name": "@handijitcom/domain-party",
-  "version": "1.5.3",
+  "version": "1.5.4",
   "description": "Contacts, accounts and the receivables ledger for Han Dijit desktop programs on @handijitcom/data: cards with VKN/TCKN, caller lookup, duplicates and merge, parent accounts, a location tree, contact people over time, one-currency accounts, a debit/credit ledger with matching, exchange differences, statements and aging; SQLite store, React screens.",
   "author": "Ahmet ilhan <ahmetilhan.dev@gmail.com>",
   "license": "MIT",

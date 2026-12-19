@@ -159,9 +159,8 @@ its ledger. It keeps no stock, prices or documents of its own; those packages na
   lifecycle, person and card numbers, a preferred channel (`preferredChannel`: `phone`, `sms`,
   `whatsapp`, `email` or empty, `PREFERRED_CHANNELS`), a source (`source`, where it came from) and
   tags (`tagIds`, the `party_tag` labels; the list filters by `tagId`). Codes come from data's
-  sequence (`C00001`). **Message consent is not stored here**: the preferred channel is a
-  preference only, and consent is read from the message add-on's consent record through
-  `@handijitcom/domain-communication`'s `ConsentPort` (read-only on the card).
+  sequence (`C00001`). The preferred channel is a preference only: it records no message
+  consent.
 - **Removal and restore**: a removal is a soft delete. `contacts.restore`, `addresses.restore`
   and `persons.restore` bring one back (data's rules: a live one is `NOT_DELETED`, a stale
   `version` `VERSION_CONFLICT`); a card comes back with the accounts, memberships and bonds its

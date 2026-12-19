@@ -59,8 +59,7 @@ type PeriodQuery = {
 };
 /**
  * The channel a card or a contact person prefers (tercih kanalı); empty: no preference. A
- * preference only: message consent is never stored here, it is read from the message add-on's
- * consent record (`@handijitcom/domain-communication`'s `ConsentPort`).
+ * preference only: it records no message consent.
  */
 type PreferredChannel = "" | "phone" | "email" | "sms" | "whatsapp";
 /**

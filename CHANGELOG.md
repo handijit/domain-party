@@ -6,6 +6,13 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.5.4] - 2026-12-19
+
+### Changed
+
+- `PreferredChannel`, `PREFERRED_CHANNELS` and the README say the preferred channel is a preference
+  only; they no longer point at a message add-on's consent record (D43: no add-ons).
+
 ## [1.5.3] - 2026-12-19
 
 ### Changed

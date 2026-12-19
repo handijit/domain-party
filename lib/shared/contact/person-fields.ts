@@ -21,7 +21,7 @@ const TAX_PROFILES: readonly TaxProfile[] = [
 /**
  * The channels a card or a person may prefer, the empty one (no preference) first: the
  * interaction channels of `@handijitcom/domain-communication` (`phone`, `sms`, `whatsapp`,
- * `email`). A preference only; message consent is the add-on's (its `ConsentPort`).
+ * `email`). A preference only: it records no message consent.
  */
 const PREFERRED_CHANNELS: readonly PreferredChannel[] = [
   "",
