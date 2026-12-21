@@ -17,6 +17,7 @@ import {
 import type {
   PartyTextOverrides,
   PartyTexts,
+  AccountId,
   CashBridge,
   ContactId,
   PartyLedgerEvent,
@@ -56,6 +57,14 @@ type PartyStoreOptions = {
    * own references (documents, sector records) from `fromId` to `toId` (data contract §3.2).
    */
   onContactMerge?: (fromId: ContactId, toId: ContactId) => void;
+  /**
+   * Called inside the transaction of an account merge (`accounts.merge`, and `contacts.merge` for
+   * the two cards' own accounts of one currency), once the ledger moved: the host moves every
+   * other module's account columns (a work order's payer, a cash movement's party account) from
+   * `fromId` to `toId`. Movement ids do not change, so what names a movement stays as it is.
+   * Without it accounts are never merged: a merged card keeps both cards' accounts.
+   */
+  onAccountMerge?: (fromId: AccountId, toId: AccountId) => void;
   /**
    * Told of each change of the customer account (a source's debt set, removed or changed, a
    * payment day set or cleared, an account settled) inside the write's transaction; the same
@@ -106,6 +115,7 @@ type StoreContext = {
   uniqueTaxNumber: boolean;
   hasPermission: (key: string) => boolean;
   onContactMerge: (fromId: ContactId, toId: ContactId) => void;
+  onAccountMerge: ((fromId: AccountId, toId: AccountId) => void) | undefined;
   onEvent: (event: PartyLedgerEvent) => void;
 };
 
@@ -124,6 +134,7 @@ const createContext = (
     codes = {},
     hasPermission = () => false,
     onContactMerge = () => undefined,
+    onAccountMerge,
     onEvent = () => undefined,
   }: PartyStoreOptions
 ): StoreContext => {
@@ -183,6 +194,7 @@ const createContext = (
     uniqueTaxNumber,
     hasPermission,
     onContactMerge,
+    onAccountMerge,
     onEvent,
   };
 };

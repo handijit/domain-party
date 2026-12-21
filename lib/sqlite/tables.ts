@@ -199,6 +199,10 @@ const link = defineTable({
     starts_on: { type: "date", nullable: true, specName: "baslangic" },
     ends_on: { type: "date", nullable: true, specName: "bitis" },
     note: { type: "text", specName: "not" },
+    can_be_informed: { type: "boolean", specName: "bilgi_alabilir" },
+    can_consent: { type: "boolean", specName: "riza_verebilir" },
+    is_payer: { type: "boolean", specName: "odeyen" },
+    is_primary: { type: "boolean", specName: "iletisim_kisisi" },
   },
   description:
     "A bond between two contacts (veli, hane, firma çalışanı) for a period.",

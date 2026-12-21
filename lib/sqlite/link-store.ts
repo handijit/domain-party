@@ -31,7 +31,8 @@ const kindRank = (kind: string): string => {
 /**
  * Bonds between contacts (kişi bağlantısı, data contract §7.1; üye B1, servis X8): a contact's
  * guardian, sibling, household, employer, authorised pick-up person or representative, for a
- * period, and whether that contact receives the notices.
+ * period, whether that contact receives the notices, may be told about the contact, may consent
+ * for it, pays for it and is the first to reach.
  */
 const createLinkStore = (ctx: StoreContext, readers: Readers): LinksApi => {
   const { get, all, texts, stores } = ctx;
@@ -127,6 +128,11 @@ const createLinkStore = (ctx: StoreContext, readers: Readers): LinksApi => {
         notify: input.notify ?? existing?.notify ?? false,
         starts_on: startsOn,
         ends_on: endsOn,
+        can_be_informed:
+          input.canBeInformed ?? existing?.canBeInformed ?? false,
+        can_consent: input.canConsent ?? existing?.canConsent ?? false,
+        is_payer: input.isPayer ?? existing?.isPayer ?? false,
+        is_primary: input.isPrimary ?? existing?.isPrimary ?? false,
         note: (input.note ?? existing?.note ?? "").trim(),
       };
       const row =

@@ -1,0 +1,297 @@
+import type { Kurus } from "@handijitcom/decimal";
+import { renderDocument } from "@handijitcom/doc-template";
+import { describe, expect, test } from "vitest";
+
+import type {
+  AccountStatement,
+  AccountStatementRow,
+  StatementDocument,
+} from "../../lib/index";
+import {
+  ACCOUNT_LINE_PARTIAL,
+  ACCOUNT_STATEMENT_TEMPLATE_KEY,
+  accountLine,
+  accountLinePartial,
+  accountStatementData,
+  accountStatementFile,
+  accountStatementTemplate,
+  balanceInWords,
+  buildCustomerStatement,
+  PARTY_TEXTS,
+} from "../../lib/index";
+import { k } from "../support/db";
+
+const row = (patch: Partial<AccountStatementRow>): AccountStatementRow => ({
+  id: "m1" as AccountStatementRow["id"],
+  date: "2026-11-02",
+  kind: "charge",
+  documentType: "workorder.work_order",
+  documentId: "w1",
+  documentLabel: "IE000001",
+  debit: k(10_000),
+  credit: k(0),
+  runningBalance: k(10_000),
+  postedAt: "2026-11-02T08:00:00.000Z",
+  ...patch,
+});
+
+const statementOf = (
+  rows: AccountStatementRow[],
+  patch: Partial<AccountStatement> = {}
+): AccountStatement => ({
+  accountId: "a1" as AccountStatement["accountId"],
+  currency: "TRY",
+  from: null,
+  to: null,
+  opening: k(0),
+  rows,
+  debitTotal: k(rows.reduce((sum, { debit }) => sum + debit, 0)),
+  creditTotal: k(rows.reduce((sum, { credit }) => sum + credit, 0)),
+  closing: rows.at(-1)?.runningBalance ?? k(0),
+  ...patch,
+});
+
+const invoice = (
+  patch: Partial<StatementDocument> = {}
+): StatementDocument => ({
+  id: "f1",
+  date: "2026-11-02",
+  postedAt: "2026-11-02T09:00:00.000Z",
+  document: "invoice",
+  documentId: "f1",
+  number: "FAT1",
+  label: "Fatura FAT1",
+  ...patch,
+});
+
+describe("a balance in words", () => {
+  test("says who owes, never a sign, in its own currency", () => {
+    expect(balanceInWords(k(120_000))).toBe("1.200,00 TL borçlu");
+    expect(balanceInWords(k(-5_000))).toBe("50,00 TL alacaklı");
+    expect(balanceInWords(k(0))).toBe("—");
+    expect(balanceInWords(k(1_250), "HAS-G")).toMatch(/^1,250.* borçlu$/);
+  });
+});
+
+describe("the customer's statement", () => {
+  test("a row no source names is named by its kind", () => {
+    const { rows } = buildCustomerStatement(
+      statementOf([
+        row({ kind: "opening", documentLabel: "Devir", documentId: "a1" }),
+        row({
+          kind: "collection",
+          debit: k(0),
+          credit: k(1),
+          documentLabel: "TH-1",
+        }),
+        row({
+          kind: "collection",
+          debit: k(0),
+          credit: k(1),
+          documentLabel: "Tahsilat",
+        }),
+        row({ kind: "payment", documentLabel: "TD-1" }),
+        row({}),
+      ]),
+      // A source whose record is gone leaves the row to its kind.
+      { sources: new Map([["workorder.work_order", () => null]]) }
+    );
+    expect(
+      rows.map(({ document, number, label }) => [document, number, label])
+    ).toEqual([
+      ["opening", "Devir", "Devir"],
+      ["collection", "TH-1", "Tahsilat TH-1"],
+      ["collection", "Tahsilat", "Tahsilat"],
+      ["payment", "TD-1", expect.stringContaining("TD-1") as string],
+      ["movement", "IE000001", expect.stringContaining("IE000001") as string],
+    ]);
+  });
+
+  test("documents stand where they were issued, inside the period only", () => {
+    const { rows } = buildCustomerStatement(
+      statementOf(
+        [
+          row({}),
+          row({
+            postedAt: "2026-11-02T10:00:00.000Z",
+            runningBalance: k(20_000),
+          }),
+        ],
+        { from: "2026-11-02", to: "2026-11-05" }
+      ),
+      {
+        documents: [
+          invoice({ id: "late", date: "2026-11-05" }),
+          invoice({ id: "same", postedAt: "2026-11-02T09:00:00.000Z" }),
+          invoice(),
+          invoice({ id: "before", date: "2026-11-01" }),
+          invoice({ id: "after", date: "2026-11-06" }),
+        ],
+      }
+    );
+    expect(rows.map(({ id, balance }) => [id, balance])).toEqual([
+      ["m1", 10_000],
+      ["same", 10_000],
+      ["f1", 10_000],
+      ["m1", 20_000],
+      ["late", 20_000],
+    ]);
+    expect(rows[1]).not.toHaveProperty("postedAt");
+    expect(buildCustomerStatement(statementOf([])).rows).toEqual([]);
+  });
+});
+
+describe("the account line of a document", () => {
+  const statement = buildCustomerStatement(
+    statementOf([
+      row({ id: "m0" as never, documentId: "w0", runningBalance: k(10_000) }),
+      row({
+        id: "d" as never,
+        documentId: "deposit",
+        debit: k(0),
+        credit: k(3_000),
+        runningBalance: k(7_000),
+      }),
+      row({
+        id: "m1" as never,
+        documentId: "w1",
+        debit: k(20_000),
+        runningBalance: k(27_000),
+      }),
+      row({
+        id: "p" as never,
+        documentId: "payment",
+        debit: k(0),
+        credit: k(4_000),
+        runningBalance: k(23_000),
+      }),
+    ])
+  );
+
+  test("previous + document − paid = total, a deposit of its own counted as paid", () => {
+    expect(
+      accountLine(statement, {
+        document: k(20_000),
+        own: ["w1"],
+        isOwnPayment: ({ documentId }) => documentId === "deposit",
+      })
+    ).toEqual({
+      previous: "100,00 TL borçlu",
+      document: "200,00 TL",
+      paid: "70,00 TL",
+      total: "230,00 TL borçlu",
+      amounts: {
+        previous: 10_000,
+        document: 20_000,
+        paid: 7_000,
+        total: 23_000,
+      },
+    });
+  });
+
+  test("a document not on the account is in the balance now", () => {
+    expect(accountLine(statement, { document: k(3_000) })).toMatchObject({
+      previous: "200,00 TL borçlu",
+      paid: null,
+      total: "230,00 TL borçlu",
+    });
+  });
+
+  test("the piece prints nothing without an account, and the program's own words", () => {
+    const page = { title: "Belge", stylesheet: "" };
+    const html = (source: string, data: Record<string, unknown>) =>
+      JSON.stringify(renderDocument(source, data, page));
+    const line = accountLine(statement, { document: k(20_000), own: ["w1"] });
+    expect(html(ACCOUNT_LINE_PARTIAL, { account: line })).toContain(
+      "Önceki borcunuz"
+    );
+    expect(html(ACCOUNT_LINE_PARTIAL, {})).not.toContain("borcunuz");
+    expect(
+      html(
+        accountLinePartial({
+          ...PARTY_TEXTS,
+          accountLine: {
+            ...PARTY_TEXTS.accountLine,
+            previous: "Eski & {borç}",
+          },
+        }),
+        { account: line }
+      )
+    ).toContain("Eski &amp; ");
+  });
+});
+
+describe("the statement's printout and file", () => {
+  const input = {
+    customer: { name: "Ece Yılmaz", phone: null },
+    today: "2026-11-12",
+  };
+
+  test("the template has the program's key, its word for the customer and its note", () => {
+    expect(accountStatementTemplate()).toMatchObject({
+      key: ACCOUNT_STATEMENT_TEMPLATE_KEY,
+      name: "Hesap dökümü",
+      paper: "A4",
+    });
+    const own = accountStatementTemplate({
+      key: "clinic.statement",
+      partyLabel: "Danışan",
+      note: "Seans başına borç yazılır.",
+    });
+    expect(own.key).toBe("clinic.statement");
+    const statement = buildCustomerStatement(statementOf([row({})]));
+    const html = JSON.stringify(
+      renderDocument(
+        own.source,
+        accountStatementData({ statement, ...input }),
+        {
+          title: "Döküm",
+          stylesheet: "",
+        }
+      )
+    );
+    for (const words of [
+      "01 · DANIŞAN",
+      "Seans başına",
+      "Başlangıçtan bugüne",
+      "100,00 TL borçlu",
+    ])
+      expect(html).toContain(words);
+  });
+
+  test("the period in words, an open end up to today", () => {
+    const period = (from: string | null, to: string | null) =>
+      accountStatementData({
+        statement: buildCustomerStatement(statementOf([], { from, to })),
+        ...input,
+      }).period;
+    expect(period("2026-11-01", null)).toBe("01.11.2026 – 12.11.2026");
+    expect(period(null, "2026-11-05")).toBe("… – 05.11.2026");
+  });
+
+  test("the file's amounts are money, gold a plain number of its own decimals", () => {
+    const lira = accountStatementFile({
+      statement: buildCustomerStatement(
+        statementOf([row({})], { from: "2026-11-01", to: "2026-11-05" })
+      ),
+      today: input.today,
+    });
+    expect(lira.fileName).toBe("hesap-dokumu-2026-11-01-2026-11-05.xlsx");
+    expect(lira.tables[0]?.rows[1]).toEqual([
+      "2026-11-02",
+      expect.stringContaining("IE000001"),
+      100,
+      0,
+      "100,00 TL borçlu",
+    ]);
+    const gold = accountStatementFile({
+      statement: buildCustomerStatement(
+        statementOf([row({ debit: 1_250 as Kurus })], { currency: "HAS-G" })
+      ),
+      today: input.today,
+    });
+    expect(gold.fileName).toBe("hesap-dokumu-baslangic-2026-11-12.xlsx");
+    expect(gold.tables[0]?.columns[2]).toMatchObject({ kind: "number" });
+    expect(gold.tables[0]?.rows[1]?.[2]).toBe(1.25);
+  });
+});

@@ -1,0 +1,213 @@
+import { formatDay } from "@handijitcom/app-kit";
+import type { DataTable } from "@handijitcom/data";
+import type { Kurus } from "@handijitcom/decimal";
+import type { TemplateDefinition } from "@handijitcom/doc-template";
+import { toUpperTr } from "@handijitcom/tr";
+import { minorUnitOf } from "@handijitcom/tr-codes";
+
+import { balanceInWords } from "../format/balance-words";
+import { unitsOf } from "../io/units";
+import type {
+  CustomerStatement,
+  CustomerStatementRow,
+} from "../ledger/customer-statement";
+import { PARTY_TEXTS, type PartyTexts } from "../texts/party.texts";
+import { templateText as text } from "./template-text";
+
+/** The key the customer's statement is installed under unless the program has its own. */
+const ACCOUNT_STATEMENT_TEMPLATE_KEY = "party.account-statement";
+
+/** What `accountStatementData` takes. */
+type AccountStatementDocumentInput = {
+  statement: CustomerStatement;
+  /** Whose account it is: the name and phone the page prints. */
+  customer: { name: string; phone: string | null };
+  /** `YYYY-MM-DD`: the last day of a period without an end. */
+  today: string;
+  texts?: PartyTexts;
+};
+/** The data the customer's statement template (`accountStatementTemplate`) reads. */
+type AccountStatementDocumentData = {
+  customer: { name: string; phone: string | null };
+  currency: string;
+  /** "Başlangıçtan bugüne" or "01.11.2026 – 12.11.2026". */
+  period: string;
+  /** Every balance in words ("500,00 TL borçlu"). */
+  opening: string;
+  rows: (Omit<CustomerStatementRow, "balance"> & { balance: string })[];
+  totals: { debit: Kurus; credit: Kurus };
+  closing: string;
+};
+
+/**
+ * The customer's statement as the data its template reads; the program adds its own `company`
+ * for the letterhead.
+ */
+const accountStatementData = ({
+  statement,
+  customer,
+  today,
+  texts = PARTY_TEXTS,
+}: AccountStatementDocumentInput): AccountStatementDocumentData => {
+  const { from, to, currency } = statement;
+  const words = (balance: Kurus): string =>
+    balanceInWords(balance, currency, texts);
+  return {
+    customer,
+    currency,
+    period:
+      from === null && to === null
+        ? texts.accountStatement.allTime
+        : `${from === null ? "…" : formatDay(from)} – ${formatDay(to ?? today)}`,
+    opening: words(statement.opening),
+    rows: statement.rows.map((row) => ({
+      ...row,
+      balance: words(row.balance),
+    })),
+    totals: { debit: statement.debitTotal, credit: statement.creditTotal },
+    closing: words(statement.closing),
+  };
+};
+
+/** What `accountStatementTemplate` takes. */
+type AccountStatementTemplateOptions = {
+  /** Default `ACCOUNT_STATEMENT_TEMPLATE_KEY`; an engine that had its own keeps its key. */
+  key?: string;
+  /** What the account's owner is called ("Müşteri", "Danışan", "Veli"); default the texts'. */
+  partyLabel?: string;
+  /** A sentence under the totals (how the engine's debts arise); default none. */
+  note?: string;
+  texts?: PartyTexts;
+};
+
+/**
+ * The customer's statement (hesap dökümü, A4) for `@handijitcom/doc-template`: whose account, the
+ * period, the balance carried in, each document with what is owed after it in words, and the
+ * totals. The balance confirmation with due dates and rates is `statementTemplate`'s.
+ */
+const accountStatementTemplate = ({
+  key = ACCOUNT_STATEMENT_TEMPLATE_KEY,
+  partyLabel,
+  note,
+  texts = PARTY_TEXTS,
+}: AccountStatementTemplateOptions = {}): TemplateDefinition => {
+  const words = texts.accountStatement;
+  const columns = texts.columns;
+  const party = partyLabel ?? words.party;
+  const field = (label: string, value: string, look = ""): string =>
+    `<div class="hd-field${look}"><div class="hd-field__label">${text(label)}</div><div class="hd-field__value">${value}</div></div>`;
+  return {
+    key,
+    name: words.title,
+    kind: "report",
+    paper: "A4",
+    source: `{{> letterhead}}
+<div class="hd-section">01 · ${text(toUpperTr(party))}</div>
+<div class="hd-boxes">
+${field(party, "{{customer.name}}", " hd-field--2")}
+${field(columns.phone, '{{customer.phone | phone | default:"–"}}')}
+${field(texts.statement.period, "{{period}}", " hd-field--key")}
+</div>
+<div class="hd-section">02 · ${text(toUpperTr(words.movements))}</div>
+<table class="hd-table">
+<thead><tr><th>${text(columns.date)}</th><th>${text(words.document)}</th><th class="num">${text(columns.debit)}</th><th class="num">${text(words.paid)}</th><th class="num">${text(words.owed)}</th></tr></thead>
+<tbody>
+<tr><td></td><td>${text(words.carried)}</td><td class="num"></td><td class="num"></td><td class="num">{{opening}}</td></tr>
+{{#each rows as row}}
+<tr><td>{{row.date | day}}</td><td>{{row.label}}</td><td class="num">{{row.debit | money:currency}}</td><td class="num">{{row.credit | money:currency}}</td><td class="num">{{row.balance}}</td></tr>
+{{else}}
+<tr><td colspan="5" class="hd-muted">${text(texts.statement.empty)}</td></tr>
+{{/each}}
+</tbody>
+</table>
+<table class="hd-totals">
+<tr><td>${text(words.debitTotal)}</td><td class="num">{{totals.debit | money:currency}}</td></tr>
+<tr><td>${text(words.paidTotal)}</td><td class="num">{{totals.credit | money:currency}}</td></tr>
+<tr><td>${text(words.closing)}</td><td class="num">{{closing}}</td></tr>
+</table>
+${note === undefined ? "" : `<p class="hd-note">${text(note)}</p>\n`}{{> footer}}`,
+  };
+};
+
+/**
+ * The end of a printout given to the customer (an invoice, a delivery slip): "Önceki borcunuz +
+ * Bu belge − Ödenen = Toplam borcunuz" from the data's `account` (`accountLine`'s answer),
+ * nothing without one. A piece of a template's source, not a template.
+ */
+const accountLinePartial = (texts: PartyTexts = PARTY_TEXTS): string => {
+  const words = texts.accountLine;
+  const row = (label: string, value: string): string =>
+    `<tr><td>${text(label)}</td><td class="num">${value}</td></tr>`;
+  return `{{#if account}}
+<table class="hd-totals hd-account">
+${row(words.previous, "{{account.previous}}")}
+${row(words.document, "{{account.document}}")}
+{{#if account.paid}}${row(words.paid, "{{account.paid}}")}{{/if}}
+${row(words.total, "{{account.total}}")}
+</table>
+<p class="hd-note">{{#if account.paid}}${text(`${words.previous} + ${words.document} − ${words.paid} = ${words.total}`)}{{else}}${text(`${words.previous} + ${words.document} = ${words.total}`)}{{/if}}</p>
+{{/if}}`;
+};
+
+/** `accountLinePartial` with the package's own words. */
+const ACCOUNT_LINE_PARTIAL = accountLinePartial();
+
+/** What `accountStatementFile` takes. */
+type AccountStatementFileInput = Pick<
+  AccountStatementDocumentInput,
+  "statement" | "today" | "texts"
+>;
+
+/** The customer's statement as an Excel file: its name and its one sheet. */
+const accountStatementFile = ({
+  statement,
+  today,
+  texts = PARTY_TEXTS,
+}: AccountStatementFileInput): { fileName: string; tables: DataTable[] } => {
+  const { from, to, currency } = statement;
+  const words = texts.accountStatement;
+  // A money cell has two decimals; gold and the yen have their own.
+  const money = minorUnitOf(currency) === 2 ? "money" : "number";
+  const owed = (balance: Kurus): string =>
+    balanceInWords(balance, currency, texts);
+  return {
+    fileName: `hesap-dokumu-${from ?? "baslangic"}-${to ?? today}.xlsx`,
+    tables: [
+      {
+        name: words.title,
+        columns: [
+          { header: texts.columns.date, kind: "date" },
+          { header: words.document, width: 30 },
+          { header: texts.columns.debit, kind: money },
+          { header: words.paid, kind: money },
+          { header: words.owed, width: 22 },
+        ],
+        rows: [
+          [null, words.carried, null, null, owed(statement.opening)],
+          ...statement.rows.map((row) => [
+            row.date,
+            row.label,
+            unitsOf(row.debit, currency),
+            unitsOf(row.credit, currency),
+            owed(row.balance),
+          ]),
+        ],
+      },
+    ],
+  };
+};
+
+export type {
+  AccountStatementDocumentData,
+  AccountStatementDocumentInput,
+  AccountStatementFileInput,
+  AccountStatementTemplateOptions,
+};
+export {
+  ACCOUNT_LINE_PARTIAL,
+  ACCOUNT_STATEMENT_TEMPLATE_KEY,
+  accountLinePartial,
+  accountStatementData,
+  accountStatementFile,
+  accountStatementTemplate,
+};

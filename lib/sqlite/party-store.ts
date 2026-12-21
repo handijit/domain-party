@@ -1,5 +1,8 @@
 import type { DataContext } from "@handijitcom/data/sqlite";
 
+import { partyError } from "@handijitcom/domain-party";
+
+import { createAccountMerge } from "./account-merge";
 import { createAccountStore } from "./account-store";
 import { type PartyStoreOptions, createContext } from "./context";
 import { createContactStore } from "./contact-store";
@@ -7,8 +10,9 @@ import { type PartyImports, createImports } from "./importer";
 import { createLedgerStore } from "./ledger-store";
 import { createLinkStore } from "./link-store";
 import { createLocationStore } from "./location-store";
+import { createOpeningUndo } from "./opening-undo";
 import { createReaders } from "./readers";
-import type { PartyStore } from "./store-types";
+import type { AccountsApi, PartyStore } from "./store-types";
 
 /**
  * The module's store over the host's `@handijitcom/data` context (`createDataContext` in the data
@@ -25,16 +29,38 @@ const createPartyStore = (
 ): PartyStore & { imports: PartyImports } => {
   const ctx = createContext(context, options);
   const readers = createReaders(ctx);
-  const { accounts, members } = createAccountStore(ctx, readers);
+  const ledgers = createLedgerStore(ctx, readers);
+  const {
+    accounts: base,
+    members,
+    dropAccount,
+  } = createAccountStore(ctx, readers);
+  const clearOpening = createOpeningUndo(ctx, ledgers.ledger);
+  const accounts: AccountsApi = {
+    ...base,
+    undoInsert: (id, version) =>
+      ctx.transaction(() => {
+        readers.requireAccount(id);
+        if (!clearOpening(id))
+          throw partyError(ctx.texts, "accountHasMovements");
+        dropAccount(id, version);
+      }),
+    merge: createAccountMerge(ctx, readers, ledgers),
+  };
   const addresses = createLocationStore(ctx, readers);
   const links = createLinkStore(ctx, readers);
   const store: PartyStore = {
-    ...createContactStore(ctx, readers, accounts, { addresses, links }),
+    ...createContactStore(ctx, readers, accounts, {
+      addresses,
+      links,
+      dropAccount,
+      clearOpening,
+    }),
     addresses,
     links,
     accounts,
     members,
-    ledger: createLedgerStore(ctx, readers),
+    ledger: ledgers.ledger,
   };
   return { ...store, imports: createImports(ctx, store) };
 };

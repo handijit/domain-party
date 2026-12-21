@@ -31,6 +31,12 @@ const PARTY_TEXTS = {
     chain: "Zincir",
     fleet: "Filo",
     corporate: "Kurumsal",
+    custodian: "Vasi",
+    spouse: "Eş",
+    relative: "Akraba",
+    owner: "Sahip",
+    companion: "Refakatçi",
+    emergency: "Acil durum kişisi",
     other: "Diğer",
   } as Record<string, string>,
   locationKinds: {
@@ -282,9 +288,25 @@ const PARTY_TEXTS = {
     mergeSelf: "Bir kart kendisiyle birleştirilemez.",
     mergeBelow:
       "Kalacak kart, gidecek kartın alt hesabı; önce üst hesap bağını kaldırın.",
+    accountMergeSelf: "Bir hesap kendisiyle birleştirilemez.",
+    accountMerged:
+      "Bu hesap başka bir hesaba birleştirildi; geri getirilemez, kalan hesabı açın.",
+    accountMergeStale: "Gidecek hesap bu arada değişti; yeniden açıp deneyin.",
+    accountMergeContact:
+      "Yalnızca aynı carinin hesapları birleştirilir; önce kartları birleştirin.",
+    accountMergeCurrency:
+      "Para birimi farklı hesaplar birleştirilmez; her para biriminin hesabı ayrıdır.",
     mergeStale: "Gidecek kart bu arada değişti; yeniden açıp deneyin.",
     replaceDateInvalid:
       "Devir günü, ayrılan yetkilinin başlangıcından sonra ve bitişinden önce olmalı.",
+    openingBoth:
+      "Önceki borcu ile Önceki borcumuz birlikte yazılmaz; farkı tek alana yazın.",
+    openingRateMissing:
+      "{currency} için kur bulunamadı; kuru girdikten sonra devri yazın.",
+    amountTooFine:
+      "Bu tutar {currency} biriminin en küçük parçasından küçük; ondalığı kısaltın.",
+    personEnded:
+      "Görevi biten ilgili kişi silinmez; geçmiş kayıtlarda adı görünmeye devam eder.",
     replaceEnded: "Görevi bitmiş yetkili devredilemez.",
   },
   import: {
@@ -389,6 +411,107 @@ const PARTY_TEXTS = {
     reconciliation:
       "Kayıtlarımıza göre bakiyeniz yukarıdaki gibidir. Mutabık değilseniz 15 gün içinde bildirmenizi rica ederiz.",
     reversal: "Ters kayıt",
+  },
+  accountStatement: {
+    title: "Hesap dökümü",
+    party: "Müşteri",
+    movements: "Hareketler",
+    allTime: "Başlangıçtan bugüne",
+    carried: "Devreden",
+    document: "Belge",
+    paid: "Ödenen",
+    owed: "Kalan borç",
+    debitTotal: "Borç toplamı",
+    paidTotal: "Ödenen toplamı",
+    closing: "Toplam borcunuz",
+    owes: "borçlu",
+    inCredit: "alacaklı",
+    settled: "—",
+  },
+  accountLine: {
+    previous: "Önceki borcunuz",
+    document: "Bu belge",
+    paid: "Ödenen",
+    total: "Toplam borcunuz",
+  },
+  fields: {
+    /** An amount field when a card has one per currency. */
+    inCurrency: "{label} ({currency})",
+    labels: {
+      name: "Ad",
+      kind: "Tür",
+      status: "Durum",
+      tax_profile: "Vergi profili",
+      tax_number: "Vergi no / TC kimlik no",
+      tax_office: "Vergi dairesi",
+      address: "Adres",
+      district: "İlçe",
+      city: "İl",
+      e_invoice: "e-Fatura mükellefi",
+      phone: "Telefon",
+      email: "E-posta",
+      birth_date: "Doğum tarihi",
+      person_no: "Kişi no",
+      card_no: "Kart no",
+      qr_code: "QR kodu",
+      parent_account: "Üst hesap",
+      contact_group: "Grup",
+      currency: "Para birimi",
+      credit_limit: "Veresiye limiti",
+      due_days: "Vade (gün)",
+      due_rule: "Vade kuralı",
+      due_value: "Vade günü",
+      balance: "Borç",
+      overdue: "Vadesi geçen",
+      is_debtor: "Borçlu",
+      is_overdue: "Vadesi geçmiş",
+      is_over_limit: "Limiti aşan",
+      last_movement: "Son hareket",
+      opening_balance: "Önceki borcu",
+      opening_payable: "Önceki borcumuz",
+      preferred_channel: "Tercih kanalı",
+      source: "Nereden geldi",
+      tags: "Etiketler",
+    },
+    helps: {
+      tax_number: "VKN 10, TCKN 11 hanedir.",
+      e_invoice:
+        "GİB'in e-Fatura kayıtlı kullanıcısıysa işaretleyin: faturası e-Fatura, değilse e-Arşiv olur.",
+      opening_balance:
+        "Programdan önceki borcu, tek tutar; Devir satırı olarak görünür.",
+      opening_payable:
+        "Programdan önce ona olan borcumuz, tek tutar; Devir satırı olarak görünür.",
+    },
+    filters: {
+      kind: "Tür",
+      status: "Durum",
+      parent: "Üst hesap",
+      group: "Grup",
+      tag: "Etiket",
+      currency: "Para birimi",
+      debtor: "Borçlu",
+      overdue: "Vadesi geçmiş",
+      "over-limit": "Limiti aşan",
+      "last-movement": "Son hareket",
+    },
+    /** The description of the devir a card's "Önceki borcu" posts. */
+    openingDescription: "Önceki borç",
+  },
+  debtorsReport: {
+    title: "Borçlular ve yaşlandırma",
+    description:
+      "Kim ne kadar borçlu, ne kadarı hangi süredir gecikmiş; toplamlarıyla.",
+    keywords: "alacak veresiye gecikme vade cari yaşlandırma",
+    search: "Ad, telefon ya da vergi no",
+    asOf: "Gecikme günü",
+    overdueOnly: "Yalnız vadesi geçenler",
+    notDue: "Vadesi gelmemiş",
+    late: "{from}–{to} gün gecikmiş",
+    latest: "{from} günden fazla",
+    unapplied: "Mahsup edilmemiş ödeme",
+    oldest: "En eski borç",
+    dueDate: "Ödeme tarihi",
+    overdueDays: "Gecikme (gün)",
   },
   ui: {
     contacts: "Cariler",

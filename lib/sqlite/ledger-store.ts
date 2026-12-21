@@ -157,7 +157,20 @@ type BalanceRow = {
   credit_base: number;
 };
 
-const createLedgerStore = (ctx: StoreContext, readers: Readers): LedgerApi => {
+/** The ledger, and the steps the store's other parts reuse inside their own transaction. */
+type LedgerStore = {
+  ledger: LedgerApi;
+  core: {
+    insert: (movement: Prepared, origin: MovementOrigin) => Movement;
+    reverseMovement: (original: Movement, options: ReverseOptions) => Movement;
+    settleAccount: (accountId: string) => Allocation[];
+  };
+};
+
+const createLedgerStore = (
+  ctx: StoreContext,
+  readers: Readers
+): LedgerStore => {
   const { get, all, run, texts, stores } = ctx;
   const errors = texts.errors;
   const { getAccount, requireAccount } = readers;
@@ -1667,7 +1680,7 @@ const createLedgerStore = (ctx: StoreContext, readers: Readers): LedgerApi => {
       return { checked, fixed };
     });
 
-  return {
+  const ledger: LedgerApi = {
     post,
     postOpening,
     reverse,
@@ -1698,6 +1711,10 @@ const createLedgerStore = (ctx: StoreContext, readers: Readers): LedgerApi => {
     settlements,
     rebuildBalances,
     setSourceDebt: debts.setSourceDebt,
+    setSourceDebts: debts.setSourceDebts,
+    sourceDebts: debts.sourceDebts,
+    openByGroup: debts.openByGroup,
+    receivables: debts.receivables,
     removeSourceDebt: debts.removeSourceDebt,
     findSourceDebt: debts.findSourceDebt,
     setOpeningBalance: debts.setOpeningBalance,
@@ -1708,6 +1725,11 @@ const createLedgerStore = (ctx: StoreContext, readers: Readers): LedgerApi => {
     debtors: debts.debtors,
     accountStatement: debts.accountStatement,
   };
+  return {
+    ledger,
+    core: { insert, reverseMovement, settleAccount: debts.settleAccount },
+  };
 };
 
+export type { LedgerStore };
 export { createLedgerStore };

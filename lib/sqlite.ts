@@ -1,3 +1,21 @@
+export {
+  contactPersonRecordService,
+  tagRecordService,
+} from "./sqlite/card-record-services";
+export type { ContactPersonRecordServiceOptions } from "./sqlite/card-record-services";
+export { contactRecordService } from "./sqlite/contact-record-service";
+export type {
+  ContactKindSpec,
+  ContactRecordExtension,
+  ContactRecordKeys,
+  ContactRecordService,
+  ContactRecordServiceOptions,
+} from "./sqlite/contact-record-service";
+export { customerStatement } from "./sqlite/customer-statement";
+export type {
+  CustomerStatementSourcesInput,
+  StatementRange,
+} from "./sqlite/customer-statement";
 export type { CodeFormat, PartyStoreOptions } from "./sqlite/context";
 export type {
   ImportIssue,

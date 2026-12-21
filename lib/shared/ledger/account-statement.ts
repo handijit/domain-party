@@ -29,6 +29,8 @@ type AccountStatementInput = {
   opening: Kurus;
   /** The period's live movements, in the order to show (date, then age). */
   movements: readonly Movement[];
+  /** When each movement's source was first posted; default the movement's own moment. */
+  postedAt?: ReadonlyMap<string, string>;
   texts?: PartyTexts;
 };
 
@@ -45,6 +47,7 @@ const buildAccountStatement = ({
   to,
   opening,
   movements,
+  postedAt,
   texts = PARTY_TEXTS,
 }: AccountStatementInput): AccountStatement => {
   let balance: number = opening;
@@ -69,6 +72,7 @@ const buildAccountStatement = ({
       debit: debit as Kurus,
       credit: credit as Kurus,
       runningBalance: balance as Kurus,
+      postedAt: postedAt?.get(movement.id) ?? movement.createdAt,
     };
   });
   return {

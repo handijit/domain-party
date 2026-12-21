@@ -1,8 +1,10 @@
 import { isCalendarDate, searchWords } from "@handijitcom/data";
 import type { SqlValue } from "@handijitcom/data/sqlite";
+import { BASE_CURRENCY } from "@handijitcom/decimal";
 import type { Kurus, Rate6 } from "@handijitcom/decimal";
 import {
   buildAccountStatement,
+  dueDaySql,
   overdueDaysOf,
   PARTY_RECORD_TYPES,
   partyError,
@@ -15,6 +17,7 @@ import type {
   Allocation,
   DebtorQuery,
   DebtorRow,
+  DueBasis,
   FieldIssue,
   Movement,
   MovementId,
@@ -24,11 +27,15 @@ import type {
   OpeningBalanceInput,
   PartyLedgerEvent,
   PostingInput,
+  Receivables,
+  ReceivablesQuery,
   ReverseOptions,
   SetDueInput,
   SourceDebtInput,
   SourceDebtKey,
   SourceDebtResult,
+  SourceDebtsInput,
+  SourceKey,
 } from "@handijitcom/domain-party";
 
 import { invalid } from "./account-store";
@@ -58,13 +65,15 @@ type DebtCore = {
   requireMovement: (id: MovementId) => Movement;
 };
 
+/** When the movement's source first wrote a movement to the account. */
+const POSTED_AT = `COALESCE((SELECT MIN(f.created_at) FROM party_movement f
+    WHERE f.source_type = m.source_type AND f.source_id = m.source_id
+      AND f.account_id = m.account_id AND f.reversal_of IS NULL), m.created_at)`;
 /**
  * A movement's age: its date, then when its source first wrote a movement to the account (a debt
  * set again keeps its place among the oldest), then its id.
  */
-const BY_AGE = `m.date, COALESCE((SELECT MIN(f.created_at) FROM party_movement f
-    WHERE f.source_type = m.source_type AND f.source_id = m.source_id
-      AND f.account_id = m.account_id AND f.reversal_of IS NULL), m.created_at), m.id`;
+const BY_AGE = `m.date, ${POSTED_AT}, m.id`;
 const LIVE = "m.reversal_of IS NULL AND m.reversed_by IS NULL";
 const WITH_DUE = `${MOVEMENT_SELECT.replace(
   "SELECT ",
@@ -77,6 +86,13 @@ type OpenRow = MovementRow & {
   due_on: string | null;
   due_version: number | null;
 };
+
+/** Each account's oldest open debit and earliest day due. */
+const openDebitsSql = (dueBy: DueBasis): string => `SELECT o.account_id,
+    MIN(m.date) AS oldest, MIN(${dueDaySql(dueBy)}) AS due
+  FROM party_open_item o JOIN party_movement m ON m.id = o.movement_id
+  LEFT JOIN party_item_due d ON d.movement_id = m.id AND d.deleted_at IS NULL
+  WHERE m.side = 'debit' GROUP BY o.account_id`;
 
 const DEBTOR_ORDER: Readonly<
   Record<
@@ -96,6 +112,10 @@ const DEBTOR_ORDER: Readonly<
 type DebtLedger = Pick<
   LedgerApi,
   | "setSourceDebt"
+  | "setSourceDebts"
+  | "sourceDebts"
+  | "openByGroup"
+  | "receivables"
   | "removeSourceDebt"
   | "findSourceDebt"
   | "setOpeningBalance"
@@ -432,7 +452,10 @@ const createDebtLedger = (
       if (current !== null) core.reverseMovement(current, {});
       const inserted = core.insert(prepared, spec.origin);
       const carried = current === null ? undefined : dueRowOf(current.id);
-      if (carried !== undefined)
+      // An opening credit has no payment day: the one its debt had goes with it.
+      if (carried !== undefined && spec.side === "credit")
+        stores.itemDue.remove(carried.id, carried.version);
+      else if (carried !== undefined)
         stores.itemDue.update(carried.id, carried.version, {
           movement_id: inserted.id,
         });
@@ -481,6 +504,41 @@ const createDebtLedger = (
       dueOn: input.dueOn,
       rate: input.rate,
       rateDate: input.rateDate,
+    });
+
+  const sourceDebts = ({ sourceType, sourceId }: SourceKey): OpenDebt[] => {
+    core.checkSource(sourceType, sourceId);
+    const today = ctx.today();
+    return all<OpenRow>(
+      `${WITH_DUE} WHERE m.source_type = ? AND m.source_id = ? AND m.side = 'debit' AND ${LIVE}
+       ORDER BY m.created_at, m.id`,
+      sourceType,
+      sourceId
+    ).map((row) => toOpenDebt(row, today));
+  };
+
+  const setSourceDebts = ({
+    debts,
+    ...source
+  }: SourceDebtsInput): Map<AccountId, SourceDebtResult> =>
+    ctx.transaction(() => {
+      const accounts = new Set([
+        ...debts.keys(),
+        ...sourceDebts(source).map((debt) => debt.movement.accountId),
+      ]);
+      return new Map(
+        [...accounts].map((accountId) => {
+          const debt = debts.get(accountId) ?? (0 as Kurus);
+          return [
+            accountId,
+            setSourceDebt({
+              ...source,
+              ...(typeof debt === "number" ? { amount: debt } : debt),
+              accountId,
+            }),
+          ];
+        })
+      );
     });
 
   const removeSourceDebt = (key: SourceDebtKey): SourceDebtResult =>
@@ -552,11 +610,56 @@ const createDebtLedger = (
     };
   };
 
+  const openByGroup = (
+    accountId: AccountId,
+    groupOf: (debt: OpenDebt) => string
+  ): Record<string, Kurus> => {
+    const groups: Record<string, Kurus> = {};
+    for (const debt of openDebts({ accountId })) {
+      const group = groupOf(debt);
+      groups[group] = ((groups[group] ?? 0) +
+        debt.movement.openAmount) as Kurus;
+    }
+    return groups;
+  };
+
+  const receivables = ({
+    today,
+    currency = BASE_CURRENCY,
+    dueBy = "agreed",
+  }: ReceivablesQuery = {}): Receivables => {
+    const row = get<{
+      count: number;
+      amount: number;
+      late: number;
+      late_amount: number;
+    }>(
+      `WITH od AS (${openDebitsSql(dueBy)}),
+       owed AS (SELECT b.debit - b.credit AS balance, COALESCE(od.due < ?, 0) AS late
+         FROM party_balance b
+         JOIN party_account a ON a.id = b.account_id AND a.deleted_at IS NULL
+         JOIN party_contact c ON c.id = a.contact_id AND c.deleted_at IS NULL
+         LEFT JOIN od ON od.account_id = a.id
+         WHERE a.currency = ? AND b.debit > b.credit)
+       SELECT COUNT(*) AS count, COALESCE(SUM(balance), 0) AS amount,
+         COALESCE(SUM(late), 0) AS late, COALESCE(SUM(balance * late), 0) AS late_amount
+       FROM owed`,
+      dayOf("today", today),
+      currency
+    ) as { count: number; amount: number; late: number; late_amount: number };
+    return {
+      count: row.count,
+      amount: row.amount as Kurus,
+      overdue: { count: row.late, amount: row.late_amount as Kurus },
+    };
+  };
+
   const debtors = ({
     today,
     search,
     currency,
     overdueOnly = false,
+    dueBy = "agreed",
     sort = "balance",
     direction,
     offset,
@@ -604,11 +707,7 @@ const createDebtLedger = (
       due: string | null;
       total: number;
     }>(
-      `WITH od AS (
-         SELECT o.account_id, MIN(m.date) AS oldest, MIN(d.due_on) AS due
-         FROM party_open_item o JOIN party_movement m ON m.id = o.movement_id
-         LEFT JOIN party_item_due d ON d.movement_id = m.id AND d.deleted_at IS NULL
-         WHERE m.side = 'debit' GROUP BY o.account_id)
+      `WITH od AS (${openDebitsSql(dueBy)})
        SELECT a.id, a.contact_id, c.name, a.code, a.currency, b.debit - b.credit AS balance,
          od.oldest, od.due, COUNT(*) OVER () AS total
        FROM party_balance b JOIN party_account a ON a.id = b.account_id
@@ -668,8 +767,9 @@ const createDebtLedger = (
               from
             ) as { total: number }
           ).total;
-    const rows = all<MovementRow>(
-      `${MOVEMENT_SELECT} WHERE m.account_id = ? AND ${LIVE} AND m.amount > 0
+    const rows = all<MovementRow & { posted_at: string }>(
+      `${MOVEMENT_SELECT.replace("SELECT ", `SELECT ${POSTED_AT} AS posted_at, `)}
+       WHERE m.account_id = ? AND ${LIVE} AND m.amount > 0
          AND (? IS NULL OR m.date >= ?) AND (? IS NULL OR m.date <= ?)
        ORDER BY ${BY_AGE}`,
       account.id,
@@ -685,12 +785,17 @@ const createDebtLedger = (
       to: to ?? null,
       opening: opening as Kurus,
       movements: rows.map(toMovement),
+      postedAt: new Map(rows.map((row) => [row.id, row.posted_at])),
       texts,
     });
   };
 
   return {
     setSourceDebt,
+    setSourceDebts,
+    sourceDebts,
+    openByGroup,
+    receivables,
     removeSourceDebt,
     findSourceDebt,
     setOpeningBalance,
@@ -704,4 +809,5 @@ const createDebtLedger = (
   };
 };
 
+export type { DebtLedger };
 export { createDebtLedger };

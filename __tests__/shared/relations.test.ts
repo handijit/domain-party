@@ -75,6 +75,12 @@ describe("periods and kinds", () => {
       "Zincir",
       "Filo",
       "Kurumsal",
+      "Vasi",
+      "Eş",
+      "Akraba",
+      "Sahip",
+      "Refakatçi",
+      "Acil durum kişisi",
       "Diğer",
     ]);
     expect(linkKindLabel("koc")).toBe("koc");

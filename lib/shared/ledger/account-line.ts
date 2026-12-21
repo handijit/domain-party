@@ -1,0 +1,96 @@
+import { formatMoney } from "@handijitcom/app-kit";
+import type { Kurus } from "@handijitcom/decimal";
+
+import { balanceInWords } from "../format/balance-words";
+import { PARTY_TEXTS, type PartyTexts } from "../texts/party.texts";
+import type {
+  CustomerStatement,
+  CustomerStatementRow,
+} from "./customer-statement";
+
+/** What `accountLine` takes besides the account's whole statement. */
+type AccountLineInput = {
+  /** What the document asks. */
+  document: Kurus;
+  /** The sources whose debt the document is (its work orders, itself); default none. */
+  own?: readonly string[];
+  /**
+   * Whether a row was paid for this document whenever it came (its deposit): it counts as paid,
+   * never as an older credit. Default none.
+   */
+  isOwnPayment?: (row: CustomerStatementRow) => boolean;
+  texts?: PartyTexts;
+};
+/**
+ * The account line of a printed document (ORTAK §17): "Önceki borcunuz + Bu belge − Ödenen =
+ * Toplam borcunuz", in words. `paid` is null when nothing was paid for the document or since it.
+ */
+type AccountLine = {
+  readonly previous: string;
+  readonly document: string;
+  readonly paid: string | null;
+  readonly total: string;
+  /** The same as amounts, balances debt positive. */
+  readonly amounts: {
+    readonly previous: Kurus;
+    readonly document: Kurus;
+    readonly paid: Kurus;
+    readonly total: Kurus;
+  };
+};
+
+/**
+ * The account line of a document given to the customer, told from the account's rows around the
+ * document's own debt: the balance before its first posting, the document, what was paid since
+ * then and the payments of its own whenever they came, and their sum. A later document's debt is
+ * its own line's. A document not on the account (nothing posted yet) is in the balance now. The
+ * statement is the whole account's (no period).
+ */
+const accountLine = (
+  {
+    rows,
+    closing,
+    currency,
+  }: Pick<CustomerStatement, "rows" | "closing" | "currency">,
+  {
+    document,
+    own = [],
+    isOwnPayment = () => false,
+    texts = PARTY_TEXTS,
+  }: AccountLineInput
+): AccountLine => {
+  const isOwn = (row: CustomerStatementRow): boolean =>
+    own.includes(row.documentId);
+  const first = rows.findIndex((row) => isOwn(row) && row.debit > 0);
+  let previous: number = closing - document;
+  let paid = 0;
+  if (first !== -1) {
+    const start = rows[first] as CustomerStatementRow;
+    previous = start.balance - start.debit + start.credit;
+    rows.forEach((row, index) => {
+      if (isOwn(row)) return;
+      if (isOwnPayment(row)) {
+        paid += row.credit;
+        if (index < first) previous += row.credit;
+      } else if (index > first) paid += row.credit;
+    });
+  }
+  const amounts = {
+    previous: previous as Kurus,
+    document,
+    paid: paid as Kurus,
+    total: (previous + document - paid) as Kurus,
+  };
+  const words = (balance: Kurus): string =>
+    balanceInWords(balance, currency, texts);
+  return {
+    previous: words(amounts.previous),
+    document: formatMoney(document, currency),
+    paid: paid === 0 ? null : formatMoney(amounts.paid, currency),
+    total: words(amounts.total),
+    amounts,
+  };
+};
+
+export type { AccountLine, AccountLineInput };
+export { accountLine };

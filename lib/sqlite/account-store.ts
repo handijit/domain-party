@@ -1,4 +1,5 @@
 import { isCalendarDate, searchWords, uniqueKey } from "@handijitcom/data";
+import { mergedId } from "@handijitcom/data/sqlite";
 import type { SqlValue } from "@handijitcom/data/sqlite";
 import { sortKeyTr } from "@handijitcom/tr";
 import type { Kurus } from "@handijitcom/decimal";
@@ -50,7 +51,12 @@ const invalid = invalidFields;
 const createAccountStore = (
   ctx: StoreContext,
   readers: Readers
-): { accounts: AccountsApi; members: MembersApi } => {
+): {
+  accounts: Omit<AccountsApi, "merge" | "undoInsert">;
+  members: MembersApi;
+  /** Removes a live account and its members; the caller has judged its ledger. */
+  dropAccount: (id: AccountId, version: number) => void;
+} => {
   const { get, all, texts, stores } = ctx;
   const errors = texts.errors;
   const { requireContact, getAccount, requireAccount, hasMovements } = readers;
@@ -226,13 +232,44 @@ const createAccountStore = (
       accountId
     ).map(toMember);
 
+  const dropAccount = (id: AccountId, version: number): void => {
+    // The account goes first: its members are known by its removal instant when it comes back.
+    stores.account.remove(id, version);
+    for (const member of memberRows(id))
+      stores.member.remove(member.id, member.version);
+  };
+
   const remove = (id: AccountId, version: number): void =>
     ctx.transaction(() => {
       requireAccount(id);
       if (hasMovements(id)) throw partyError(texts, "accountHasMovements");
-      for (const member of memberRows(id))
-        stores.member.remove(member.id, member.version);
-      stores.account.remove(id, version);
+      dropAccount(id, version);
+    });
+
+  const restore = (id: AccountId, version: number): Account =>
+    ctx.transaction(() => {
+      const row = get<AccountRow & { deleted_at: string | null }>(
+        "SELECT * FROM party_account WHERE id = ?",
+        id
+      );
+      if (row === undefined) throw partyError(texts, "accountNotFound");
+      if (row.deleted_at !== null) {
+        if (mergedId(ctx.data, "party_account", id) !== id)
+          throw partyError(texts, "accountMerged");
+        requireContact(row.contact_id);
+        if (codeOwner(row.code) !== undefined)
+          throw invalid([{ field: "code", message: errors.accountCodeTaken }]);
+      }
+      stores.account.restore(id, version);
+      for (const member of all<{ id: string; version: number }>(
+        `SELECT m.id, m.version FROM party_account_member m
+         JOIN party_contact c ON c.id = m.contact_id AND c.deleted_at IS NULL
+         WHERE m.account_id = ? AND m.deleted_at >= ?`,
+        id,
+        row.deleted_at
+      ))
+        stores.member.restore(member.id, member.version);
+      return requireAccount(id);
     });
 
   // ------------------------------------------------------------------------------ members ---
@@ -304,6 +341,7 @@ const createAccountStore = (
     });
 
   return {
+    dropAccount,
     accounts: {
       list,
       get: getAccount,
@@ -311,6 +349,7 @@ const createAccountStore = (
       ensure,
       save,
       remove,
+      restore,
     },
     members: {
       list: (accountId) => memberRows(accountId),

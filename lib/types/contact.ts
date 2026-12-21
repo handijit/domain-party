@@ -363,6 +363,14 @@ type ContactLink = RecordMeta &
     kind: string;
     /** Whether the related contact receives the contact's notices (a guardian's messages). */
     notify: boolean;
+    /** May be told about the contact (bilgi alabilir: a patient's results). */
+    canBeInformed: boolean;
+    /** May consent for the contact (rıza verebilir: a guardian, an animal's owner). */
+    canConsent: boolean;
+    /** Pays for the contact (ödeyen). */
+    isPayer: boolean;
+    /** The one to reach first (iletişim kişisi). */
+    isPrimary: boolean;
     note: string;
   };
 /** A bond as a list shows it: with the other contact's code and name. */
@@ -384,6 +392,14 @@ type ContactLinkInput = {
   kind?: string;
   /** Default false. */
   notify?: boolean;
+  /** Default false. */
+  canBeInformed?: boolean;
+  /** Default false. */
+  canConsent?: boolean;
+  /** Default false. */
+  isPayer?: boolean;
+  /** Default false. */
+  isPrimary?: boolean;
   startsOn?: string | null;
   endsOn?: string | null;
   note?: string;
@@ -533,6 +549,28 @@ type ContactMergeResult = {
   contact: Contact;
   /** How many rows moved, per `table.column`. */
   moved: Record<string, number>;
+  /** The accounts that became one, per currency; empty without the store's `onAccountMerge`. */
+  accounts: AccountMerge[];
+};
+/** An account that went and the one its ledger went to. */
+type AccountMerge = { fromId: AccountId; toId: AccountId };
+/** What `accounts.merge` takes: two accounts of one contact, in one currency. */
+type AccountMergeInput = {
+  /** The account that stays, with its terms. */
+  keepId: AccountId;
+  /** The account that goes. */
+  mergeId: AccountId;
+  /** Its saved version. */
+  mergeVersion: number;
+  /** Written to the journal. */
+  reason?: string | null;
+};
+/** What `accounts.merge` did. */
+type AccountMergeResult = {
+  /** The account that stayed, as it is now. */
+  account: Account;
+  /** How many rows moved, per `table.column`. */
+  moved: Record<string, number>;
 };
 /** A cari hesap: whose it is, its one currency and its terms (data contract §7.1). */
 type Account = RecordMeta & {
@@ -631,6 +669,9 @@ export type {
   AccountListRow,
   AccountMember,
   AccountMemberInput,
+  AccountMerge,
+  AccountMergeInput,
+  AccountMergeResult,
   Contact,
   ContactAddress,
   ContactAddressInput,

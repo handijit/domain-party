@@ -493,3 +493,43 @@ describe("contact people over time (servis X8)", () => {
     ).toEqual({ code: "INVALID", fields: ["endsOn"] });
   });
 });
+
+describe("what a bond allows", () => {
+  test("who may be told, may consent, pays and is reached first; unset is no", () => {
+    const { store } = openStore();
+    const card = (name: string) =>
+      store.contacts.save({ kind: "customer", name }).id;
+    const child = card("Deniz Kaya");
+    const mother = card("Selin Kaya");
+    const saved = store.links.save({
+      contactId: child,
+      relatedId: mother,
+      kind: "guardian",
+      canBeInformed: true,
+      canConsent: true,
+    });
+    expect(saved).toMatchObject({
+      canBeInformed: true,
+      canConsent: true,
+      isPayer: false,
+      isPrimary: false,
+    });
+    const changed = store.links.save({
+      id: saved.id,
+      version: saved.version,
+      contactId: child,
+      relatedId: mother,
+      kind: "guardian",
+      canConsent: false,
+      isPayer: true,
+      isPrimary: true,
+    });
+    expect(changed).toMatchObject({
+      canBeInformed: true,
+      canConsent: false,
+      isPayer: true,
+      isPrimary: true,
+    });
+    expect(store.links.list(child)).toMatchObject([{ isPayer: true }]);
+  });
+});

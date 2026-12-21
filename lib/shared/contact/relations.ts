@@ -17,6 +17,13 @@ const LINK_KINDS: readonly string[] = [
   "chain",
   "fleet",
   "corporate",
+  // Who stands beside a patient, a child or an animal, and whom to call in an emergency.
+  "custodian",
+  "spouse",
+  "relative",
+  "owner",
+  "companion",
+  "emergency",
   "other",
 ];
 

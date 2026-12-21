@@ -1,0 +1,199 @@
+import { fillText } from "@handijitcom/app-kit";
+import type {
+  ReportColumn,
+  ReportDefinition,
+  ReportFilter,
+} from "@handijitcom/report";
+
+import type { DueBasis } from "../../types/ledger";
+import { DEFAULT_AGING_BUCKETS, isValidAgingBuckets } from "../ledger/aging";
+import { dueDaySql } from "../ledger/due-day-sql";
+import { PARTY_TEXTS, type PartyTexts } from "../texts/party.texts";
+
+/** What `debtorsReport` takes. */
+type DebtorsReportOptions = {
+  /** The report's id in the program (`"billing.debtors"`). */
+  id: string;
+  /** The catalogue group. */
+  group?: string;
+  /** The permission that shows the report. */
+  restricted?: string;
+  /** What the account's owner is called ("Müşteri", "Danışan"); default the texts'. */
+  partyLabel?: string;
+  /** The currencies the program keeps accounts in; more than one adds a column and a filter. Default `["TRY"]`. */
+  currencies?: readonly string[];
+  /** The day a debt is late from. Default `agreed`. */
+  dueBy?: DueBasis;
+  /** The upper day limits of the aging columns. Default 30, 60, 90. */
+  limits?: readonly number[];
+  texts?: PartyTexts;
+};
+
+const CURRENCY = /^[A-Z][A-Z0-9-]{2,7}$/;
+
+/**
+ * Borçlular ve yaşlandırma for `@handijitcom/report`: every account that owes, its balance split by
+ * how long each open debt is past its day on the day asked about, the oldest debt, the earliest
+ * payment day, and the payments not matched to a debt yet (the split less these is the balance).
+ * The same rows as `ledger.debtors`. The report opens on today.
+ */
+const debtorsReport = ({
+  id,
+  group,
+  restricted,
+  partyLabel,
+  currencies = ["TRY"],
+  dueBy = "agreed",
+  limits = DEFAULT_AGING_BUCKETS,
+  texts = PARTY_TEXTS,
+}: DebtorsReportOptions): ReportDefinition => {
+  if (!isValidAgingBuckets(limits))
+    throw new RangeError(
+      `debtorsReport: limits must be rising whole days, received ${JSON.stringify(limits)}`
+    );
+  if (
+    currencies.length === 0 ||
+    !currencies.every((code) => CURRENCY.test(code))
+  )
+    throw new RangeError(
+      `debtorsReport: currencies must be currency codes, received ${JSON.stringify(currencies)}`
+    );
+  const words = texts.debtorsReport;
+  const labels = texts.fields.labels;
+  const isSingle = currencies.length === 1;
+  const money = (key: string, label: string): ReportColumn => ({
+    key,
+    label,
+    kind: "money",
+    currency: isSingle ? (currencies[0] as string) : { field: "currency" },
+    total: "sum",
+    sort: true,
+    width: 16,
+  });
+  /** Each aging column: its limits in days late, both ends included. */
+  const buckets = [...limits, null].map((to, index) => ({
+    key: `late_${String(index + 1)}`,
+    from: index === 0 ? 1 : (limits[index - 1] as number) + 1,
+    to,
+  }));
+  const filters: ReportFilter[] = [
+    { key: "search", label: words.search, type: "search", column: "search" },
+    {
+      key: "as_of",
+      label: words.asOf,
+      type: "date",
+      default: "today",
+      required: true,
+    },
+    { key: "overdue_only", label: words.overdueOnly, type: "boolean" },
+    ...(isSingle
+      ? []
+      : [
+          {
+            key: "currency",
+            label: labels.currency,
+            type: "choice" as const,
+            column: "currency",
+            options: currencies.map((value) => ({ value, label: value })),
+          },
+        ]),
+  ];
+  const source: ReportDefinition["source"] = (values) => ({
+    sql: `WITH open_debt AS (
+        SELECT o.account_id, o.open_amount, m.side, m.date, ${dueDaySql(dueBy)} AS due,
+          CAST(julianday(?) - julianday(${dueDaySql(dueBy)}) AS INTEGER) AS late
+        FROM party_open_item o JOIN party_movement m ON m.id = o.movement_id
+        LEFT JOIN party_item_due d ON d.movement_id = m.id AND d.deleted_at IS NULL),
+      aged AS (
+        SELECT account_id,
+          MIN(CASE WHEN side = 'debit' THEN date END) AS oldest,
+          MIN(CASE WHEN side = 'debit' THEN due END) AS due,
+          MAX(CASE WHEN side = 'debit' THEN MAX(COALESCE(late, 0), 0) END) AS overdue_days,
+          SUM(CASE WHEN side = 'credit' THEN open_amount ELSE 0 END) AS unapplied,
+          SUM(CASE WHEN side = 'debit' AND COALESCE(late, 0) <= 0 THEN open_amount ELSE 0 END) AS not_due,
+          ${buckets
+            .map(
+              ({ key, from, to }) =>
+                `SUM(CASE WHEN side = 'debit' AND late >= ${String(from)}${
+                  to === null ? "" : ` AND late <= ${String(to)}`
+                } THEN open_amount ELSE 0 END) AS ${key}`
+            )
+            .join(",\n          ")}
+        FROM open_debt GROUP BY account_id)
+      SELECT a.id AS account_id, a.contact_id, a.code, c.name, c.name_sort, c.search,
+        NULLIF(c.phone_e164, '') AS phone, a.currency, b.debit - b.credit AS balance,
+        aged.not_due, ${buckets.map(({ key }) => `aged.${key}`).join(", ")},
+        aged.unapplied, aged.oldest, aged.due, aged.overdue_days
+      FROM party_balance b
+      JOIN party_account a ON a.id = b.account_id AND a.deleted_at IS NULL
+      JOIN party_contact c ON c.id = a.contact_id AND c.deleted_at IS NULL
+      JOIN aged ON aged.account_id = a.id
+      WHERE b.debit > b.credit AND a.currency IN (${currencies
+        .map((code) => `'${code}'`)
+        .join(", ")})${
+        values["overdue_only"] === true ? " AND aged.overdue_days > 0" : ""
+      }`,
+    params: [values["as_of"] as string],
+  });
+  return {
+    id,
+    title: words.title,
+    description: words.description,
+    keywords: words.keywords,
+    ...(group === undefined ? {} : { group }),
+    ...(restricted === undefined ? {} : { restricted }),
+    source,
+    rowKey: "account_id",
+    columns: [
+      {
+        key: "name",
+        label: partyLabel ?? texts.accountStatement.party,
+        kind: "text",
+        sort: "name_sort",
+        width: 32,
+      },
+      {
+        key: "code",
+        label: texts.columns.accountCode,
+        kind: "code",
+        hidden: true,
+      },
+      { key: "phone", label: labels.phone, kind: "text", width: 16 },
+      ...(isSingle
+        ? []
+        : [
+            {
+              key: "currency",
+              label: labels.currency,
+              kind: "text" as const,
+              width: 10,
+            },
+          ]),
+      money("balance", labels.balance),
+      money("not_due", words.notDue),
+      ...buckets.map(({ key, from, to }) =>
+        money(
+          key,
+          to === null
+            ? fillText(words.latest, { from: from - 1 })
+            : fillText(words.late, { from, to })
+        )
+      ),
+      { ...money("unapplied", words.unapplied), hidden: true },
+      { key: "oldest", label: words.oldest, kind: "date", sort: true },
+      { key: "due", label: words.dueDate, kind: "date", sort: true },
+      {
+        key: "overdue_days",
+        label: words.overdueDays,
+        kind: "integer",
+        sort: true,
+      },
+    ],
+    fields: ["contact_id", "name_sort", "search"],
+    filters,
+    sort: { key: "balance", direction: "desc" },
+  };
+};
+
+export type { DebtorsReportOptions };
+export { debtorsReport };

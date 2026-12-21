@@ -6,6 +6,7 @@ import type { Account, Contact } from "../../types/contact";
 import type { Statement } from "../../types/ledger";
 import { movementLabel } from "../format/labels";
 import { PARTY_TEXTS, type PartyTexts } from "../texts/party.texts";
+import { templateText as text } from "./template-text";
 
 /** The key the statement's template is installed under (`@handijitcom/doc-template`'s store). */
 const STATEMENT_TEMPLATE_KEY = "party.statement";
@@ -138,15 +139,6 @@ const statementDocumentData = ({
     isReconciliation,
   };
 };
-
-// A label goes into the template's text: written as HTML, and never read as a tag of the
-// template language.
-const text = (value: string): string =>
-  value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/\{\{/g, "\\{{");
 
 /**
  * The statement's template for `@handijitcom/doc-template` (A4, the theme's letterhead, field

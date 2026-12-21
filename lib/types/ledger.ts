@@ -652,6 +652,49 @@ type SourceDebtKey = {
   sourceType: string;
   sourceId: string;
 };
+/** One payer's part of `ledger.setSourceDebts`, when its amount alone does not say it all. */
+type SourceDebtShare = Pick<
+  SourceDebtInput,
+  "amount" | "dueOn" | "rate" | "rateDate"
+>;
+/**
+ * What `ledger.setSourceDebts` takes: every payer of a record at once (a work order the customer
+ * and the insurance share, a client and an institution). An account that owed for the source and
+ * is not among `debts` owes no more.
+ */
+type SourceDebtsInput = Omit<
+  SourceDebtInput,
+  "accountId" | "amount" | "dueOn" | "rate" | "rateDate"
+> & {
+  /** Each paying account's whole debt now; 0 removes it, an empty map removes every one. */
+  debts: ReadonlyMap<AccountId, Kurus | SourceDebtShare>;
+};
+/** What `ledger.sourceDebts` takes: a record, on whichever accounts it is owed. */
+type SourceKey = Omit<SourceDebtKey, "accountId">;
+/**
+ * The day a debt counts as late from: `agreed` (default), the payment day given to that debt
+ * (vade, `setDue`), a debt without one never late (ORTAK §17); `terms`, that day or else the due
+ * date the account's own due rule gave the movement (bookkeeping, wholesale).
+ */
+type DueBasis = "agreed" | "terms";
+/** What `ledger.receivables` takes. */
+type ReceivablesQuery = {
+  /** The day overdue is judged on; default today. */
+  today?: string;
+  /** Amounts add up in one currency only; default `TRY`. */
+  currency?: string;
+  /** Default `agreed`. */
+  dueBy?: DueBasis;
+};
+/** What is owed to the company in one currency (ödenmemiş alacaklar). */
+type Receivables = {
+  /** The accounts that owe. */
+  count: number;
+  /** Their balances together. */
+  amount: Kurus;
+  /** Those with a debt past its day: how many, and their whole balances. */
+  overdue: { count: number; amount: Kurus };
+};
 /** What `ledger.setDue` takes. */
 type SetDueInput = {
   /** An open debit of the account. */
@@ -700,6 +743,8 @@ type DebtorQuery = {
   currency?: string;
   /** Only accounts with a payment day past on today. Default false. */
   overdueOnly?: boolean;
+  /** The day a debt is late from. Default `agreed`. */
+  dueBy?: DueBasis;
   /** Default `balance`. `overdue` orders by the earliest payment day. */
   sort?: "balance" | "name" | "oldest" | "due" | "overdue";
   /** Default `desc` for `balance` and `overdue` (most first), else `asc`. */
@@ -747,6 +792,11 @@ type AccountStatementRow = {
   credit: Kurus;
   /** Debit-positive, after this row. */
   runningBalance: Kurus;
+  /**
+   * When the row's source was first written to the account (ISO 8601 UTC): its place among the
+   * day's rows, kept when the debt is set again.
+   */
+  postedAt: string;
 };
 /**
  * The customer's statement (hesap dökümü): the live movements only (a debt set again shows its
@@ -812,6 +862,12 @@ export type {
   AccountStatementQuery,
   AccountStatementRow,
   AccountSummary,
+  DueBasis,
+  Receivables,
+  ReceivablesQuery,
+  SourceDebtShare,
+  SourceDebtsInput,
+  SourceKey,
   DebtorQuery,
   DebtorRow,
   OpenDebt,

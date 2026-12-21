@@ -100,6 +100,7 @@ export type {
   AllocationPlanOptions,
   OpenItem,
 } from "./shared/ledger/allocation";
+export { dueDaySql } from "./shared/ledger/due-day-sql";
 export { computeDueDate, isValidDueRule } from "./shared/ledger/due-date";
 export {
   MEMBER_ROLES,
@@ -125,6 +126,49 @@ export type {
   StatementDocumentInput,
   StatementDocumentLine,
 } from "./shared/print/statement-document";
+export {
+  ACCOUNT_LINE_PARTIAL,
+  ACCOUNT_STATEMENT_TEMPLATE_KEY,
+  accountLinePartial,
+  accountStatementData,
+  accountStatementFile,
+  accountStatementTemplate,
+} from "./shared/print/account-statement-document";
+export type {
+  AccountStatementDocumentData,
+  AccountStatementDocumentInput,
+  AccountStatementFileInput,
+  AccountStatementTemplateOptions,
+} from "./shared/print/account-statement-document";
+export { accountLine } from "./shared/ledger/account-line";
+export type {
+  AccountLine,
+  AccountLineInput,
+} from "./shared/ledger/account-line";
+export { buildCustomerStatement } from "./shared/ledger/customer-statement";
+export type {
+  CustomerStatement,
+  CustomerStatementOptions,
+  CustomerStatementRow,
+  StatementDocument,
+  StatementDocumentName,
+  StatementSource,
+  StatementSources,
+} from "./shared/ledger/customer-statement";
+export { balanceInWords } from "./shared/format/balance-words";
+export { contactFields, contactFilters } from "./shared/records/contact-fields";
+export type {
+  ContactFieldsOptions,
+  ContactFilterId,
+} from "./shared/records/contact-fields";
+export {
+  contactMoneyField,
+  fromContactAmount,
+  toContactAmount,
+} from "./shared/records/contact-money";
+export type { ContactMoneyField } from "./shared/records/contact-money";
+export { debtorsReport } from "./shared/reports/debtors-report";
+export type { DebtorsReportOptions } from "./shared/reports/debtors-report";
 export { PARTY_TEXTS } from "./shared/texts/party.texts";
 export type {
   PartyTextOverrides,
@@ -138,6 +182,9 @@ export type {
   AccountListRow,
   AccountMember,
   AccountMemberInput,
+  AccountMerge,
+  AccountMergeInput,
+  AccountMergeResult,
   Contact,
   ContactAddress,
   ContactAddressInput,
@@ -196,6 +243,12 @@ export type {
   AccountStatementQuery,
   AccountStatementRow,
   AccountSummary,
+  DueBasis,
+  Receivables,
+  ReceivablesQuery,
+  SourceDebtShare,
+  SourceDebtsInput,
+  SourceKey,
   DebtorQuery,
   DebtorRow,
   OpenDebt,

@@ -9,6 +9,22 @@ import * as testing from "../lib/testing";
 // or added here is a breaking change or a new feature, never an accident.
 
 const PURE_EXPORTS = [
+  "ACCOUNT_LINE_PARTIAL",
+  "ACCOUNT_STATEMENT_TEMPLATE_KEY",
+  "accountLine",
+  "accountLinePartial",
+  "accountStatementData",
+  "accountStatementFile",
+  "accountStatementTemplate",
+  "balanceInWords",
+  "buildCustomerStatement",
+  "contactFields",
+  "contactFilters",
+  "contactMoneyField",
+  "debtorsReport",
+  "dueDaySql",
+  "fromContactAmount",
+  "toContactAmount",
   "ACCOUNT_FIELD_LIMITS",
   "ACCOUNT_KINDS",
   "CONTACT_FIELD_LIMITS",
@@ -80,6 +96,10 @@ const PURE_EXPORTS = [
 ];
 
 const SQLITE_EXPORTS = [
+  "contactPersonRecordService",
+  "contactRecordService",
+  "customerStatement",
+  "tagRecordService",
   "PARTY_MODULE",
   "PARTY_SCHEMA_SQL",
   "PARTY_SCHEMA_STEPS",

@@ -19,6 +19,8 @@ import type {
   PhoneMatch,
   DuplicateQuery,
   DuplicateSuggestion,
+  AccountMergeInput,
+  AccountMergeResult,
   ContactMergeInput,
   ContactMergeResult,
   PeriodQuery,
@@ -55,6 +57,10 @@ import type {
   SourceDebtInput,
   SourceDebtKey,
   SourceDebtResult,
+  SourceDebtsInput,
+  SourceKey,
+  Receivables,
+  ReceivablesQuery,
   PostingInput,
   Movement,
   OpeningInput,
@@ -153,6 +159,12 @@ type ContactsApi = {
    * (`contactMerged`). A live card is data's `NOT_DELETED`, a stale version `VERSION_CONFLICT`.
    */
   restore: (id: ContactId, version: number) => Contact;
+  /**
+   * Takes back a card just added (an import's undo): its opening balances (devir) are reversed,
+   * then the card goes as `remove` takes it. Refused (`BLOCKED`, `contactHasMovements`) once its
+   * accounts have any movement besides their devir.
+   */
+  undoInsert: (id: ContactId, version: number) => void;
   /** The cards whose parent account this is (a chain's branches), in Turkish order. */
   subAccounts: (id: ContactId) => Contact[];
   /** The parent accounts above the card, the top one first (empty without a parent). */
@@ -173,7 +185,10 @@ type ContactsApi = {
    * its accounts with their ledgers, people, locations, notes, tags, memberships, bonds and sub
    * accounts move over (a bond or membership that would repeat or point at the card itself is
    * removed), the host moves its own references (`onContactMerge`), the duplicate is
-   * soft-deleted and `data_merge_map` records it. Refused when the card that stays is below the
+   * soft-deleted and `data_merge_map` records it. With the store's `onAccountMerge` the two
+   * cards' own accounts of one currency become one (`accounts.merge`; the account of the card
+   * that stays, else the one that came); a family's, a household's or a unit's account stays an
+   * account of its own. Refused when the card that stays is below the
    * duplicate (`CONFLICT`); a stale `mergeVersion` is data's `VERSION_CONFLICT`. Not undone.
    */
   merge: (input: ContactMergeInput) => ContactMergeResult;
@@ -303,6 +318,28 @@ type AccountsApi = {
   save: (input: AccountInput) => Account;
   /** Soft-deletes an account without movements (`CONFLICT` otherwise). */
   remove: (id: AccountId, version: number) => void;
+  /**
+   * Brings back a removed account (`version`: the removed row's) of a live card with the members
+   * that went with it. Refused when another account took its code (`INVALID`); a live account is
+   * data's `NOT_DELETED`, a stale version `VERSION_CONFLICT`; one merged into another is
+   * `WRONG_STATUS` (`accountMerged`).
+   */
+  restore: (id: AccountId, version: number) => Account;
+  /**
+   * Takes back an account just opened, its opening balance (devir) reversed first; refused
+   * (`BLOCKED`) once it has any other movement.
+   */
+  undoInsert: (id: AccountId, version: number) => void;
+  /**
+   * Merges two accounts of one contact in one currency: the ledger, the payment days and the
+   * members move to the account that stays (its terms stay too), where the two hold the same
+   * source (the devir) one movement of both amounts takes their place, and the account is
+   * settled oldest first. Movements keep their ids. The host moves the other modules' account
+   * columns (`onAccountMerge`, a `TypeError` without it), the account that goes is soft-deleted
+   * and `data_merge_map` records it. A stale `mergeVersion` is data's `VERSION_CONFLICT`. Not
+   * undone.
+   */
+  merge: (input: AccountMergeInput) => AccountMergeResult;
 };
 /** The members of accounts: others answerable for an account's debt. */
 type MembersApi = {
@@ -388,6 +425,17 @@ type LedgerApi = LedgerService & {
    * payment closes the next oldest debt. The same values again change nothing.
    */
   setSourceDebt: (input: SourceDebtInput) => SourceDebtResult;
+  /**
+   * Sets a source's debt on every paying account at once: each as `setSourceDebt` does, and an
+   * account that owed for the source and is not among `debts` owes no more. One transaction;
+   * answers what happened on each account.
+   */
+  setSourceDebts: (input: SourceDebtsInput) => Map<AccountId, SourceDebtResult>;
+  /**
+   * The live debts of a source, one per paying account, in the order posted: the amount, what
+   * is still open of it (0: paid) and its payment day.
+   */
+  sourceDebts: (key: SourceKey) => OpenDebt[];
   /** `setSourceDebt` at 0: the source was cancelled. */
   removeSourceDebt: (key: SourceDebtKey) => SourceDebtResult;
   /** The source's live movement on this account, or null. */
@@ -405,6 +453,19 @@ type LedgerApi = LedgerService & {
     accountId: AccountId,
     options?: { today?: string }
   ) => AccountSummary;
+  /**
+   * The account's open debt split by the host's own question about each open debt (in the
+   * workshop or handed over, a contract's fee, the devir): the open amounts per answer.
+   */
+  openByGroup: (
+    accountId: AccountId,
+    groupOf: (debt: OpenDebt) => string
+  ) => Record<string, Kurus>;
+  /**
+   * What is owed to the company in one currency (Bugün's "Ödenmemiş alacaklar"): every account
+   * that owes, and those of them with a debt past its day.
+   */
+  receivables: (query?: ReceivablesQuery) => Receivables;
   /** The accounts that owe (Borçlular): balance above zero, sorted, searched and paged. */
   debtors: (query?: DebtorQuery) => { rows: DebtorRow[]; total: number };
   /** The customer's statement (Hesap): the live movements with their documents and balance. */

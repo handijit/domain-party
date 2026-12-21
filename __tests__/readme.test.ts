@@ -5,8 +5,17 @@ import { renderDocument } from "@handijitcom/doc-template";
 import { describe, expect, test } from "vitest";
 
 import type { CashBridge, Contact } from "../lib/index";
-import { statementDocumentData, statementTemplate } from "../lib/index";
-import { createPartyStore, migratePartySchema } from "../lib/sqlite";
+import {
+  accountLine,
+  statementDocumentData,
+  statementTemplate,
+} from "../lib/index";
+import {
+  contactRecordService,
+  createPartyStore,
+  customerStatement,
+  migratePartySchema,
+} from "../lib/sqlite";
 
 // The README's examples, as written there, against an in-memory database.
 
@@ -233,5 +242,38 @@ describe("README", () => {
       alias: "urn:mail:defaultpk@ada.com.tr",
     });
     expect(party.contacts.get(ada.id)?.eInvoiceStatus).toBe("einvoice");
+  });
+});
+
+describe("README: the card's record, the statement and the merge", () => {
+  test("a record over the card with its account", () => {
+    const { data, party, account } = quickStart();
+    const customers = contactRecordService(party, {
+      context: data,
+      today: () => "2026-11-12",
+      keyedBy: "account",
+      kinds: {
+        person: { entity: "person", accountKind: "person" },
+        company: { entity: "company", accountKind: "corporate" },
+      },
+    });
+    expect(customers.get(account.id)).toMatchObject({
+      name: "Ada Gıda Ltd. Şti.",
+      kind: "company",
+      balance: 161_940,
+    });
+  });
+
+  test("the customer's statement and a document's account line", () => {
+    const { party, account } = quickStart();
+    const statement = customerStatement({ ledger: party.ledger }, account.id);
+    expect(
+      accountLine(statement, { document: asKurus(161_940), own: [invoiceId] })
+    ).toMatchObject({
+      previous: "—",
+      document: "1.619,40 TL",
+      paid: null,
+      total: "1.619,40 TL borçlu",
+    });
   });
 });

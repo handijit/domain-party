@@ -26,17 +26,18 @@ mappings and React screens on
   data's record store and journal; ledger rows are only added. Amounts are `@handijitcom/decimal`'s
   scaled integers, currencies `@handijitcom/tr-codes` codes. Lists sort by `<field>_sort` columns
   (`@handijitcom/tr`'s `sortKeyTr`) and search data's folded `search` column. A change of a card's
-  tags moves the card's `version`. Schema steps are only added (version 2 since 1.2.0).
+  tags moves the card's `version`. Schema steps are only added (version 4).
 - **Peers only**: `@handijitcom/app-kit`, `data` (2.1 or newer), `date`, `decimal`, `tr`,
-  `tr-codes`; the statement's template types come from `@handijitcom/doc-template` and
-  `@handijitcom/document-theme` (optional peers); the react
+  `tr-codes`; the types of the statement's template, the card's record and the debtors report come
+  from `@handijitcom/doc-template`, `document-theme`, `engine-kit` and `report` (optional peers,
+  never imported at runtime); the react
   entry adds React 19, `@handijitcom/ui` 3 and `react-bootstrap-icons` (app-kit's screens).
 - **Four entries by environment**: `@handijitcom/domain-party` (pure rules, texts, refusals,
   import fields, export tables), `/sqlite` (tables, migration, the store over the host's data
   context; no Node import of its own), `/react` (list, card, editor, ledger table, statement) and
   `/testing` (an in-memory cash bridge).
 - **No network**: a taxpayer lookup or an exchange rate comes from the host and is recorded here.
-- **Tested**: 197 tests, 100 % statements, branches, functions and lines, on real in-memory
+- **Tested**: 351 tests, 100 % statements, branches, functions and lines, on real in-memory
   SQLite; every screen scanned by axe in both themes; the packed tarball installed and run as ES
   module and CommonJS.
 
@@ -48,6 +49,9 @@ mappings and React screens on
 - [When to use it](#when-to-use-it)
 - [Concepts](#concepts)
 - [Customer account (cari)](#customer-account-cari)
+- [The card as an engine's record](#the-card-as-an-engines-record)
+- [The customer's statement and the account line](#the-customers-statement-and-the-account-line)
+- [Merging accounts](#merging-accounts)
 - [API reference](#api-reference)
 - [Tables](#tables)
 - [Errors](#errors)
@@ -169,8 +173,11 @@ its ledger. It keeps no stock, prices or documents of its own; those packages na
   (`WRONG_STATUS`).
 - **Parent account**: `parentId` and `parentKind` (`site-management`, `chain`, `fleet`,
   `corporate`, `other`); the tree never makes a cycle. `subAccounts` and `ancestors`
-  walk it. Bonds between cards (`party_contact_link`) carry the same kinds as link kinds, with a
-  period and whether the related card is notified.
+  walk it. Bonds between cards (`party_contact_link`) carry the same kinds as link kinds and the
+  personal ones (`guardian`, `custodian`, `spouse`, `relative`, `owner`, `companion`,
+  `emergency` …), with a period and what the related card is to the other: notified (`notify`), told about
+  it (`canBeInformed`), able to consent for it (`canConsent`), its payer (`isPayer`), the first to
+  reach (`isPrimary`).
 - **Location (`party_contact_address`, `party.location`)**: a tree of a card's places with a kind
   (`home`, `workplace`, `building`, `flat`, `area`, `branch`, `warehouse`, `other` or a host's
   code), coordinates and an access note. A **contact person** may stand for one location
@@ -239,6 +246,15 @@ party.ledger.accountSummary(accountId); // { balance, openItems, oldestOpenDate,
   day among the open debts) and `overdueDays`. `debtors({ today, search, currency, overdueOnly,
 sort, direction, offset, limit })` lists the accounts with a balance above zero (`sort`:
   `balance`, `name`, `oldest`, `due`, `overdue`) as `{ rows, total }`.
+- **A source several accounts pay** (`setSourceDebts({ sourceType, sourceId, date, reference,
+debts })`, `debts` a `Map` of account to amount): each share as `setSourceDebt`; an account that
+  owed for the source and is not in the map owes no more. `sourceDebts(source)` lists its live debts.
+- **What is owed to the company** (`receivables({ today, currency })`): the count and amount of the
+  accounts that owe, and of those past a payment day. `openByGroup(accountId, groupOf)` splits an
+  account's open debt by the host's own question.
+- **When a debt is late** (`dueBy` of `receivables`, `debtors`, `debtorsReport` and
+  `contactRecordService`): `agreed` (default) counts only a payment day set on the debt; `terms`
+  falls back to the due day of the account's terms.
 - **Statement** (`accountStatement({ accountId, from, to })`): the live movements only (a debt set
   again shows once, at its current amount; a reversed movement and its reversal are left out),
   ordered by date and age, each row `{ id, date, kind, documentType, documentId, documentLabel,
@@ -249,6 +265,128 @@ debit, credit, runningBalance }` (the document is the movement's source, or `par
   `party.debt.created`, `party.debt.changed`, `party.debt.removed`, `party.due.set`,
   `party.due.cleared` and `party.account.settled` (`PartyLedgerEvent`); each is also an audit
   event in data's journal.
+
+## The card as an engine's record
+
+`contactRecordService` is engine-kit's `RecordService` over a card, its account and the engine's own
+row beside them; `contactFields` are its fields. The engine gives the record's id, channel, terms
+and permissions.
+
+```ts
+const CUSTOMER = defineRecord({
+  id: "customer",
+  // module, channel, terms, permissions …
+  fields: {
+    ...contactFields({
+      kinds: [
+        { value: "person", label: "Bireysel" },
+        { value: "company", label: "Kurumsal" },
+      ],
+      terms: "days",
+    }),
+    client_no: { kind: "integer", label: "Müşteri no", readOnly: true },
+  },
+  list: {
+    columns: [{ field: "name" }, { field: "balance", sortable: true }],
+    defaultSort: { field: "name", direction: "asc" },
+    filters: contactFilters(["kind", "debtor", "overdue"]),
+  },
+});
+
+const customers = contactRecordService(party, {
+  context: data,
+  today,
+  keyedBy: "account", // the record's id is the account's; "contact": the card's
+  kinds: {
+    person: { entity: "person", accountKind: "person" },
+    company: { entity: "company", accountKind: "corporate" },
+  },
+  extension: {
+    select: "s.client_no AS client_no",
+    from: "JOIN salon_client s ON s.contact_id = c.id AND s.deleted_at IS NULL",
+    version: "s.version",
+    save: ({ contactId }, { values }, previous) => {
+      /* the engine's own row, in the same transaction */
+    },
+  },
+});
+serviceRecordOps(CUSTOMER, customers, { track, transaction, batches });
+```
+
+- **Not one account per contact.** `keyedBy: "account"` is the contact's own account (its oldest
+  that is not a family's, a household's or a unit's); `accounts: "all"` makes every account a record,
+  and a new one may be opened for a saved card (`contact`). `keyedBy: "contact"` adds a contact's
+  accounts up, one set of amount fields per currency (`balance`, `balance_usd`, `balance_has_g`;
+  `contactMoneyField`).
+- **Önceki borcu** (`opening_balance`) and **Önceki borcumuz** (`opening_payable`) are the two sides
+  of the account's one devir; it keeps its first day when it is corrected.
+- **Columns**: `balance`, `overdue`, `last_movement`, `is_debtor`, `is_overdue`, `is_over_limit`.
+  Filters: `kind`, `status`, `lifecycle`, `source`, `parent`, `group`, `role`, `tag`, `currency`,
+  `debtor`, `overdue`, `over-limit`, `last-movement` and the extension's. Sorts: `name`, `code`,
+  `city`, `phone`, the balance and overdue columns, `last_movement` and the extension's. The
+  search also finds a phone by its last four digits.
+- **`undoInsert`** (an import's undo) reverses the devir and removes the card; with any other
+  movement since, it refuses (`BLOCKED`).
+- `contactPersonRecordService` and `tagRecordService` do the same for a card's people and the tags.
+
+## The customer's statement and the account line
+
+```ts
+const statement = customerStatement(
+  {
+    ledger: party.ledger,
+    sources: new Map([
+      [
+        "workorder.work_order",
+        (id, row) => ({
+          document: "workOrder",
+          documentId: id,
+          number: row.documentLabel,
+          label: `İş emri ${row.documentLabel}`,
+        }),
+      ],
+    ]),
+    documents: (accountId, range) => invoicesOf(accountId, range), // rows without an amount
+  },
+  accountId,
+  { from: "2026-11-01" }
+);
+accountStatementData({ statement, customer, today }); // the template's data
+accountStatementFile({ statement, today }); // { fileName, tables } for Excel
+accountLine(statement, { document, own: [workOrderId], isOwnPayment }); // the whole account's statement
+```
+
+`accountStatementTemplate({ key, partyLabel, note })` is the printout (`key` default
+`party.account-statement`). `ACCOUNT_LINE_PARTIAL` is the end of an invoice or a delivery slip,
+"Önceki borcunuz + Bu belge − Ödenen = Toplam borcunuz", from the data's `account`
+(`accountLine`'s answer; no `from` in its statement). The invoices and which payment was a document's own
+deposit come from the host: this package imports neither the documents nor the treasury.
+`statementTemplate` stays the balance confirmation (mutabakat) with due dates and rates.
+
+`debtorsReport({ id, currencies, dueBy, limits })` is Borçlular ve yaşlandırma for
+`@handijitcom/report`.
+
+## Merging accounts
+
+`contacts.merge` leaves the card with both cards' accounts. With the store's `onAccountMerge(from, to)`
+the two cards' own accounts of one currency become one (`accounts.merge` does it for two accounts
+of a card): the movements keep their ids, the two devirs become one, members and payment days come
+over, and the account is settled oldest first. A family's, a household's or a unit's account stays
+its own. The hook moves every account column the other modules keep, in the same transaction; a module
+left out would still name the removed account.
+
+```ts
+createPartyStore(data, {
+  cash,
+  onAccountMerge: (from, to) => {
+    for (const [table, column] of ACCOUNT_COLUMNS)
+      moveAccount(table, column, from, to);
+  },
+});
+```
+
+`accounts.restore` brings a removed account back with its members; `contacts.undoInsert` and
+`accounts.undoInsert` take back one just added, its devir reversed.
 
 ## API reference
 
@@ -264,7 +402,11 @@ Texts: `PARTY_TEXTS` (Turkish, replaceable). Refusals: `PartyError`, `isPartyErr
 `memberRoleLabel`, `linkKindLabel`, `parentKindLabel`. Sheets: `CONTACT_IMPORT_FIELDS`,
 `OPENING_IMPORT_FIELDS`, `cellText`, `cellAmount`, `cellInteger`, `cellDay`, `cellRate`,
 `contactsTable`, `statementTable`, `agingTable`. The statement document: `statementTemplate`,
-`statementDocumentData`, `STATEMENT_TEMPLATE_KEY`. Lists: `CONTACT_KINDS`,
+`statementDocumentData`, `STATEMENT_TEMPLATE_KEY`. The customer account: `buildCustomerStatement`,
+`accountLine`, `accountLinePartial`, `ACCOUNT_LINE_PARTIAL`, `accountStatementTemplate`,
+`ACCOUNT_STATEMENT_TEMPLATE_KEY`, `accountStatementData`, `accountStatementFile`, `balanceInWords`,
+`debtorsReport`, `dueDaySql`. The card's record: `contactFields`, `contactFilters`,
+`contactMoneyField`, `toContactAmount`, `fromContactAmount`. Lists: `CONTACT_KINDS`,
 `PARENT_KINDS`, `LINK_KINDS`, `LOCATION_KINDS`, `ACCOUNT_KINDS`, `MEMBER_ROLES`,
 `MOVEMENT_KINDS`, `SETTLING_KINDS`, `CONTACT_ROLES`, `LIFECYCLES`, `TAX_PROFILES`,
 `NOTE_CHANNELS`, `PREFERRED_CHANNELS`, `PARTY_RECORD_TYPES`, `DEFAULT_AGING_BUCKETS`, `CONTACT_FIELD_LIMITS`,
@@ -280,8 +422,9 @@ removed one back and answer it. Options: `timeZone` (default
 `Europe/Istanbul`), `kinds` (the host's movement kinds), `cash` (the `CashBridge`), `texts`,
 `isContactInUse` (a reason that stops a removal), `uniqueTaxNumber` (default true), `codes`,
 `hasPermission` (notes that need a permission), `onContactMerge` (the host moves its own
-references inside the merge's transaction) and `onEvent` (the customer account's events). Also `migratePartySchema`, `partySchemaVersion`,
-`PARTY_SCHEMA_SQL`, `PARTY_SCHEMA_STEPS`, `PARTY_SCHEMA_VERSION`, `PARTY_TABLES`, `PARTY_MODULE`.
+references inside the merge's transaction), `onAccountMerge` ([Merging accounts](#merging-accounts)) and `onEvent` (the customer account's events). Also `migratePartySchema`, `partySchemaVersion`,
+`PARTY_SCHEMA_SQL`, `PARTY_SCHEMA_STEPS`, `PARTY_SCHEMA_VERSION`, `PARTY_TABLES`, `PARTY_MODULE`,
+`contactRecordService`, `contactPersonRecordService`, `tagRecordService`, `customerStatement`.
 
 The ledger's service face (`LedgerService`) is what other modules call in their own transaction:
 `post`, `reverse`, `allocate`, `autoAllocate`, `findBySource`, `get`, `account`, `balance`,
@@ -290,7 +433,8 @@ The ledger's service face (`LedgerService`) is what other modules call in their 
 `checkRisk`, `assertRisk`, `paymentStats`, `paymentStatsMany`, `rebuildPaymentStats`,
 `previewAllocation`, `reallocate`, `settlements` and the customer account's `setSourceDebt`,
 `removeSourceDebt`, `findSourceDebt`, `setOpeningBalance`, `setDue`, `openDebts`, `settle`,
-`accountSummary`, `debtors` and `accountStatement`.
+`accountSummary`, `debtors`, `accountStatement`, `setSourceDebts`, `sourceDebts`, `receivables` and
+`openByGroup`.
 
 `imports.contacts` and `imports.openings` plug into data's import pipeline (`process`, `undo`,
 `fields`; its steps name contacts by their UUIDv7, which data 2.1 takes): a preview runs inside
@@ -345,7 +489,7 @@ it. `statementTemplate(texts?)` takes its headings from the texts.
 | `party_contact`                                          | main    | cards (`code_key` unique, `name_sort`, `code_sort`, `city_sort`, `phone_e164`, `parts_changes`) |
 | `party_contact_person`                                   | main    | contact people for a period, `location_id`                                                      |
 | `party_contact_address`                                  | main    | the location tree (`party.location`), `kind`                                                    |
-| `party_contact_link`                                     | main    | bonds between cards for a period                                                                |
+| `party_contact_link`                                     | main    | bonds between cards for a period, what each allows (step 4)                                     |
 | `party_contact_tag`                                      | main    | a card's tags                                                                                   |
 | `party_note`                                             | main    | notes, talks and payment promises                                                               |
 | `party_account`, `party_account_member`                  | main    | accounts (`code_key` unique, `code_sort`) and members                                           |
@@ -358,13 +502,13 @@ it. `statementTemplate(texts?)` takes its headings from the texts.
 Every refusal is a `PartyError` (data's `ServiceError`) with a Turkish sentence, an ORTAK §10 code
 and `details.reason`:
 
-| Code           | When                                                                                                                                                       |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `INVALID`      | an input to correct (`fields`), a merge with itself, a mismatched allocation                                                                               |
-| `NOT_FOUND`    | the record does not exist (any more)                                                                                                                       |
-| `CONFLICT`     | a source already posted with other values, a source's credit set as a debt                                                                                 |
-| `WRONG_STATUS` | a reversed movement, a reversal reversed, an exchange difference alone, a person whose duty ended, a merged card's restore, a payment day on a closed debt |
-| `BLOCKED`      | movements, sub-accounts, a location's people or children, a group in use, the host's reason, a credit limit with the `block` action                        |
+| Code           | When                                                                                                                                                                    |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `INVALID`      | an input to correct (`fields`), a merge with itself, a mismatched allocation                                                                                            |
+| `NOT_FOUND`    | the record does not exist (any more)                                                                                                                                    |
+| `CONFLICT`     | a source already posted with other values, a source's credit set as a debt                                                                                              |
+| `WRONG_STATUS` | a reversed movement, a reversal reversed, an exchange difference alone, a person whose duty ended, a merged card's or account's restore, a payment day on a closed debt |
+| `BLOCKED`      | movements, sub-accounts, a location's people or children, a group in use, the host's reason, a credit limit with the `block` action                                     |
 
 A stale `version` is data's `VERSION_CONFLICT`; a restore of a live record is data's `NOT_DELETED`.
 
@@ -391,7 +535,7 @@ The archive package was never published to a program, so 1.0.0 takes these chang
 
 ## Bundle size
 
-Gzip, unminified ESM: about 22.0 kB pure, 44.7 kB `sqlite`, 7.1 kB `react`, 0.9 kB `testing`,
+Gzip, unminified ESM: about 30.0 kB pure, 58.7 kB `sqlite`, 7.1 kB `react`, 0.9 kB `testing`,
 1.2 kB stylesheet (`npm run size` holds each to a budget).
 
 ## Contributing

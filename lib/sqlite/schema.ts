@@ -365,6 +365,22 @@ CREATE INDEX party_item_due_account_idx ON party_item_due (account_id) WHERE del
 `;
 
 /**
+ * The fourth step (version 4, 1.6.0): what a bond lets the related contact do for the contact
+ * (a patient's guardian, an animal's owner, a companion): be told about it, give consent, pay,
+ * and be the one to reach first. All off on the bonds already saved.
+ */
+const PARTY_SCHEMA_STEP_4_SQL = `
+ALTER TABLE party_contact_link ADD COLUMN can_be_informed INTEGER NOT NULL DEFAULT 0
+  CHECK (can_be_informed IN (0, 1));
+ALTER TABLE party_contact_link ADD COLUMN can_consent INTEGER NOT NULL DEFAULT 0
+  CHECK (can_consent IN (0, 1));
+ALTER TABLE party_contact_link ADD COLUMN is_payer INTEGER NOT NULL DEFAULT 0
+  CHECK (is_payer IN (0, 1));
+ALTER TABLE party_contact_link ADD COLUMN is_primary INTEGER NOT NULL DEFAULT 0
+  CHECK (is_primary IN (0, 1));
+`;
+
+/**
  * Every step, in order: step `n` takes the tables from version `n - 1` to `n`. An engine's
  * migration chain names these (or `PARTY_MODULE`), never one version's SQL alone, so that it
  * keeps up when a version is added.
@@ -373,6 +389,7 @@ const PARTY_SCHEMA_STEPS: readonly ModuleStep[] = Object.freeze([
   PARTY_SCHEMA_SQL,
   PARTY_SCHEMA_STEP_2_SQL,
   PARTY_SCHEMA_STEP_3_SQL,
+  PARTY_SCHEMA_STEP_4_SQL,
 ]);
 
 /** The version this package's store expects. */

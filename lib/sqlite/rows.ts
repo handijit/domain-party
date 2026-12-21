@@ -113,6 +113,10 @@ type LinkRow = Meta & {
   starts_on: string | null;
   ends_on: string | null;
   note: string;
+  can_be_informed: number;
+  can_consent: number;
+  is_payer: number;
+  is_primary: number;
 };
 
 type NoteRow = Meta & {
@@ -326,6 +330,10 @@ const toLink = (row: LinkRow): ContactLink => ({
   startsOn: row.starts_on,
   endsOn: row.ends_on,
   note: row.note,
+  canBeInformed: row.can_be_informed === 1,
+  canConsent: row.can_consent === 1,
+  isPayer: row.is_payer === 1,
+  isPrimary: row.is_primary === 1,
 });
 
 const toNote = (row: NoteRow): ContactNote => ({

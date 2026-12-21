@@ -1,5 +1,4 @@
 import type { DataTable } from "@handijitcom/data";
-import { toNumber } from "@handijitcom/decimal";
 import { minorUnitOf } from "@handijitcom/tr-codes";
 
 import type { Contact } from "../../types/contact";
@@ -8,6 +7,7 @@ import type { AgingRow, Statement } from "../../types/ledger";
 import { agingBucketLabels, DEFAULT_AGING_BUCKETS } from "../ledger/aging";
 import { PARTY_TEXTS, type PartyTexts } from "../texts/party.texts";
 import { movementLabel } from "../format/labels";
+import { unitsOf } from "./units";
 
 /** Options shared by the export tables. */
 type ExportOptions = {
@@ -22,11 +22,6 @@ type ContactsTableOptions = ExportOptions & {
   /** Tag names by id, for the Etiketler column (comma-separated, as the import reads it). */
   tagNames?: ReadonlyMap<TagId, string>;
 };
-
-// A sheet's number cell holds a real number: an amount is written in units of its currency,
-// read exactly from its decimal text (data contract §4.4), never divided as a double.
-const unitsOf = (amount: number, currency: string): number =>
-  toNumber(amount, minorUnitOf(currency));
 
 /**
  * The contact list as a sheet: the import's columns in its order, then the status; a lira

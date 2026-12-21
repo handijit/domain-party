@@ -6,6 +6,35 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-22
+
+### Added
+
+- `contactRecordService` (`/sqlite`): engine-kit's `RecordService` over a card, its account and the
+  engine's own row (`extension`). Keyed by the account or the contact, one account or every
+  account, per currency; kinds, roles, the invoice's party, terms, "Önceki borcu" and "Önceki
+  borcumuz"; owed, late and last movement columns, filters, sorting, a phone's last four digits;
+  `undoInsert`. `contactPersonRecordService` and `tagRecordService` beside it.
+- `contactFields`, `contactFilters`, `contactMoneyField`, `toContactAmount`, `fromContactAmount`: the
+  record's fields for `defineRecord`.
+- `ledger.setSourceDebts`, `sourceDebts`, `receivables`, `openByGroup`; `debtors({ dueBy })`;
+  `postedAt` on the statement's rows; `dueDaySql`.
+- `customerStatement` (`/sqlite`), `buildCustomerStatement`, `accountLine`, `ACCOUNT_LINE_PARTIAL`,
+  `accountLinePartial`, `accountStatementTemplate`, `accountStatementData`, `accountStatementFile`,
+  `balanceInWords`.
+- `debtorsReport`: Borçlular ve yaşlandırma for `@handijitcom/report`.
+- `accounts.merge` and the `onAccountMerge` option: merging two cards makes their accounts of one
+  currency one account. Without the option a merge leaves both accounts, as before.
+- `accounts.restore`, `accounts.undoInsert`, `contacts.undoInsert`.
+- Bonds: `canBeInformed`, `canConsent`, `isPayer`, `isPrimary` (schema step 4) and the kinds
+  `custodian`, `spouse`, `relative`, `owner`, `companion`, `emergency`.
+- Optional, type-only peers `@handijitcom/engine-kit` and `@handijitcom/report`.
+
+### Fixed
+
+- An opening balance turned from debit to credit drops the payment day its debt had; it stayed on
+  the credit and came back with the next debit.
+
 ## [1.5.4] - 2026-12-19
 
 ### Changed

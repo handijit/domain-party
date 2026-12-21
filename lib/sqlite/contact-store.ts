@@ -18,6 +18,9 @@ import {
   validateContact,
 } from "@handijitcom/domain-party";
 import type {
+  Account,
+  AccountId,
+  AccountMerge,
   Contact,
   ContactDetail,
   ContactGroup,
@@ -45,6 +48,7 @@ import type {
 import { addDays } from "@handijitcom/date";
 import { normalizePhone, sortKeyTr } from "@handijitcom/tr";
 
+import { mainAccounts } from "./account-merge";
 import { assertVersion, invalid } from "./account-store";
 import { CONTACT_SERIES, type StoreContext } from "./context";
 import type { Readers } from "./readers";
@@ -141,11 +145,16 @@ const createContactStore = (
   ctx: StoreContext,
   readers: Readers,
   accounts: AccountsApi,
-  parts: { addresses: AddressesApi; links: LinksApi }
+  parts: {
+    addresses: AddressesApi;
+    links: LinksApi;
+    dropAccount: (id: AccountId, version: number) => void;
+    clearOpening: (id: AccountId) => boolean;
+  }
 ): ContactStore => {
   const { get, all, texts, stores } = ctx;
   const errors = texts.errors;
-  const { getContact, requireContact, contactsOf } = readers;
+  const { getContact, requireContact, contactsOf, hasMovements } = readers;
   const parentTree = createTree(ctx.data.db, { table: "party_contact" });
 
   const list = (query: ContactListQuery = {}): ContactListResult => {
@@ -505,45 +514,53 @@ const createContactStore = (
       return requireContact(id);
     });
 
+  /** Removes a card whose ledger the caller has judged, with everything that goes with it. */
+  const removeCard = (id: ContactId, version: number): void => {
+    if (
+      get(
+        "SELECT 1 AS found FROM party_contact WHERE parent_id = ? AND deleted_at IS NULL LIMIT 1",
+        id
+      ) !== undefined
+    )
+      throw partyError(texts, "hasSubAccounts");
+    const reason = ctx.isContactInUse(id);
+    if (reason !== null)
+      throw new PartyError(reason, "BLOCKED", {
+        details: { reason: "contactInUse" },
+      });
+    // The card goes first: what goes with it is removed after it, so `restore` knows it by
+    // its removal instant (the file's clock only moves forward).
+    stores.contact.remove(id, version);
+    for (const link of all<{ id: string; version: number }>(
+      "SELECT id, version FROM party_contact_link WHERE (contact_id = ? OR related_id = ?) AND deleted_at IS NULL",
+      id,
+      id
+    ))
+      stores.link.remove(link.id, link.version);
+    for (const account of accounts.forContact(id))
+      parts.dropAccount(account.id, account.version);
+    for (const member of all<{ id: string; version: number }>(
+      "SELECT id, version FROM party_account_member WHERE contact_id = ? AND deleted_at IS NULL",
+      id
+    ))
+      stores.member.remove(member.id, member.version);
+  };
+
   const remove = (id: ContactId, version: number): void =>
     ctx.transaction(() => {
       requireContact(id);
-      if (
-        get(
-          `SELECT 1 AS found FROM party_movement m JOIN party_account a ON a.id = m.account_id
-           WHERE a.contact_id = ? LIMIT 1`,
-          id
-        ) !== undefined
-      )
+      if (accounts.forContact(id).some((account) => hasMovements(account.id)))
         throw partyError(texts, "contactHasMovements");
-      if (
-        get(
-          "SELECT 1 AS found FROM party_contact WHERE parent_id = ? AND deleted_at IS NULL LIMIT 1",
-          id
-        ) !== undefined
-      )
-        throw partyError(texts, "hasSubAccounts");
-      const reason = ctx.isContactInUse(id);
-      if (reason !== null)
-        throw new PartyError(reason, "BLOCKED", {
-          details: { reason: "contactInUse" },
-        });
-      // The card goes first: what goes with it is removed after it, so `restore` knows it by
-      // its removal instant (the file's clock only moves forward).
-      stores.contact.remove(id, version);
-      for (const link of all<{ id: string; version: number }>(
-        "SELECT id, version FROM party_contact_link WHERE (contact_id = ? OR related_id = ?) AND deleted_at IS NULL",
-        id,
-        id
-      ))
-        stores.link.remove(link.id, link.version);
+      removeCard(id, version);
+    });
+
+  const undoInsert = (id: ContactId, version: number): void =>
+    ctx.transaction(() => {
+      requireContact(id);
       for (const account of accounts.forContact(id))
-        accounts.remove(account.id, account.version);
-      for (const member of all<{ id: string; version: number }>(
-        "SELECT id, version FROM party_account_member WHERE contact_id = ? AND deleted_at IS NULL",
-        id
-      ))
-        stores.member.remove(member.id, member.version);
+        if (!parts.clearOpening(account.id))
+          throw partyError(texts, "contactHasMovements");
+      removeCard(id, version);
     });
 
   type Removed = { id: string; version: number };
@@ -828,6 +845,9 @@ const createContactStore = (
         });
       if (parentTree.wouldCycle(mergeId, keepId))
         throw partyError(texts, "mergeBelow");
+      // Read before the accounts move: whose each one is decides which ones meet.
+      const kept = mainAccounts(accounts.forContact(keepId));
+      const gone = mainAccounts(accounts.forContact(mergeId));
       dropBeforeMerge(mergeId, keepId);
       ctx.onContactMerge(mergeId, keepId);
       const moved = mergeRecords(ctx.data, {
@@ -837,7 +857,20 @@ const createContactStore = (
         references: CONTACT_REFERENCES,
         reason: input.reason ?? null,
       });
-      return { contact: requireContact(keepId), moved };
+      const merged: AccountMerge[] = [];
+      if (ctx.onAccountMerge !== undefined)
+        for (const [currency, { id: fromId }] of gone) {
+          const toId = kept.get(currency)?.id;
+          if (toId === undefined) continue;
+          accounts.merge({
+            keepId: toId,
+            mergeId: fromId,
+            mergeVersion: (accounts.get(fromId) as Account).version,
+            reason: input.reason ?? null,
+          });
+          merged.push({ fromId, toId });
+        }
+      return { contact: requireContact(keepId), moved, accounts: merged };
     });
 
   /**
@@ -1171,6 +1204,7 @@ const createContactStore = (
       save,
       remove,
       restore,
+      undoInsert,
       findByTaxNumber,
       findByPhone,
       suggestDuplicates,
