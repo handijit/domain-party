@@ -6,6 +6,13 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-22
+
+### Added
+
+- `accountLine` takes `paidNow`, what was paid with the document itself, and needs no `rows` for a document
+  just made: `accountLine({ closing, currency }, { document, paidNow })`.
+
 ## [1.9.2] - 2026-12-22
 
 ### Fixed

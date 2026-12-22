@@ -358,6 +358,7 @@ const statement = customerStatement(
 accountStatementData({ statement, customer, today }); // the template's data
 accountStatementFile({ statement, today }); // { fileName, tables } for Excel
 accountLine(statement, { document, own: [workOrderId], isOwnPayment }); // the whole account's statement
+accountLine({ closing: balance, currency }, { document, paidNow }); // a sale paid in part as it is made
 ```
 
 `accountStatementTemplate({ key, partyLabel, note })` is the printout (`key` default

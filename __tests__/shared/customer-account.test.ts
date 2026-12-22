@@ -197,6 +197,41 @@ describe("the account line of a document", () => {
     });
   });
 
+  test("what was paid with the document is said, though the account holds only the rest", () => {
+    // Owed 100,00; a sale of 500,00 with 300,00 in cash: the account took on 200,00.
+    const line = accountLine(
+      { closing: k(30_000), currency: "TRY" },
+      { document: k(50_000), paidNow: k(30_000) }
+    );
+    expect(line.amounts).toEqual({
+      previous: 10_000,
+      document: 50_000,
+      paid: 30_000,
+      total: 30_000,
+    });
+    // Paid in full: nothing of it is on the account.
+    expect(
+      accountLine(
+        { closing: k(10_000), currency: "TRY" },
+        { document: k(50_000), paidNow: k(50_000) }
+      ).amounts
+    ).toMatchObject({ previous: 10_000, paid: 50_000, total: 10_000 });
+    // Printed again later, from the account's rows: the same, with what came since.
+    expect(
+      accountLine(statement, {
+        document: k(25_000),
+        own: ["w1"],
+        paidNow: k(5_000),
+        isOwnPayment: ({ documentId }) => documentId === "deposit",
+      }).amounts
+    ).toEqual({
+      previous: 10_000,
+      document: 25_000,
+      paid: 12_000,
+      total: 23_000,
+    });
+  });
+
   test("the piece prints nothing without an account, and the program's own words", () => {
     const page = { title: "Belge", stylesheet: "" };
     const html = (source: string, data: Record<string, unknown>) =>

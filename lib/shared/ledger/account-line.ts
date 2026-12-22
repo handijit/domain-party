@@ -19,6 +19,11 @@ type AccountLineInput = {
    * never as an older credit. Default none.
    */
   isOwnPayment?: (row: CustomerStatementRow) => boolean;
+  /**
+   * What was paid with the document itself: the account then holds only what was left of it.
+   * Default 0.
+   */
+  paidNow?: Kurus;
   texts?: PartyTexts;
 };
 /**
@@ -44,26 +49,29 @@ type AccountLine = {
  * document's own debt: the balance before its first posting, the document, what was paid since
  * then and the payments of its own whenever they came, and their sum. A later document's debt is
  * its own line's. A document not on the account (nothing posted yet) is in the balance now. The
- * statement is the whole account's (no period).
+ * statement is the whole account's (no period); without its `rows` the document is the latest thing
+ * on the account, and `closing` the balance after it.
  */
 const accountLine = (
   {
-    rows,
+    rows = [],
     closing,
     currency,
-  }: Pick<CustomerStatement, "rows" | "closing" | "currency">,
+  }: Pick<CustomerStatement, "closing" | "currency"> &
+    Partial<Pick<CustomerStatement, "rows">>,
   {
     document,
     own = [],
     isOwnPayment = () => false,
+    paidNow = 0 as Kurus,
     texts = PARTY_TEXTS,
   }: AccountLineInput
 ): AccountLine => {
   const isOwn = (row: CustomerStatementRow): boolean =>
     own.includes(row.documentId);
   const first = rows.findIndex((row) => isOwn(row) && row.debit > 0);
-  let previous: number = closing - document;
-  let paid = 0;
+  let previous: number = closing - document + paidNow;
+  let paid: number = paidNow;
   if (first !== -1) {
     const start = rows[first] as CustomerStatementRow;
     previous = start.balance - start.debit + start.credit;
