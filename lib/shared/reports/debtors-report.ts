@@ -110,10 +110,10 @@ const debtorsReport = ({
   ];
   const source: ReportDefinition["source"] = (values) => ({
     sql: `WITH open_debt AS (
-        SELECT o.account_id, o.open_amount, m.side, m.date, ${dueDaySql(dueBy)} AS due,
-          CAST(julianday(?) - julianday(${dueDaySql(dueBy)}) AS INTEGER) AS late
-        FROM party_open_item o JOIN party_movement m ON m.id = o.movement_id
-        LEFT JOIN party_item_due d ON d.movement_id = m.id AND d.deleted_at IS NULL),
+        SELECT o.account_id, o.open_amount, o.side, o.date, ${dueDaySql(dueBy, "o")} AS due,
+          CAST(julianday(?) - julianday(${dueDaySql(dueBy, "o")}) AS INTEGER) AS late
+        FROM party_open_item o
+        LEFT JOIN party_item_due d ON d.movement_id = o.movement_id AND d.deleted_at IS NULL),
       aged AS (
         SELECT account_id,
           MIN(CASE WHEN side = 'debit' THEN date END) AS oldest,

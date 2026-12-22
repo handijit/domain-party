@@ -89,7 +89,8 @@ const SORTS = {
 } as const;
 
 const BALANCE_BASE = `(SELECT COALESCE(SUM(b.debit_base - b.credit_base), 0)
-  FROM party_balance b JOIN party_account a ON a.id = b.account_id WHERE a.contact_id = c.id)`;
+  FROM party_balance b JOIN party_account a ON a.id = b.account_id WHERE a.contact_id = c.id
+    AND a.deleted_at IS NULL)`;
 
 /** The list's balance filter as a condition on `BALANCE_BASE`. */
 const BALANCE_FILTERS = {
@@ -100,10 +101,9 @@ const BALANCE_FILTERS = {
 
 /** A contact with an open item that falls due and is past due on the day bound to it. */
 const OVERDUE = `EXISTS (SELECT 1 FROM party_open_item o
-  JOIN party_movement m ON m.id = o.movement_id
   JOIN party_account oa ON oa.id = o.account_id
-  WHERE oa.contact_id = c.id AND m.due_date < ?
-    AND m.kind NOT IN (${SETTLING_KINDS.map((kind) => `'${kind}'`).join(", ")}))`;
+  WHERE oa.contact_id = c.id AND oa.deleted_at IS NULL AND o.due_date < ?
+    AND o.kind NOT IN (${SETTLING_KINDS.map((kind) => `'${kind}'`).join(", ")}))`;
 
 /** The order duplicate reasons are told in, strongest first (the dedupe order). */
 const DUPLICATE_ORDER: readonly DuplicateReason[] = [
@@ -210,7 +210,7 @@ const createContactStore = (
     if (query.inactiveSince !== undefined) {
       where.push(
         `NOT EXISTS (SELECT 1 FROM party_movement m JOIN party_account ia ON ia.id = m.account_id
-           WHERE ia.contact_id = c.id AND m.date >= ?)`
+           WHERE ia.contact_id = c.id AND ia.deleted_at IS NULL AND m.date >= ?)`
       );
       params.push(query.inactiveSince);
     }

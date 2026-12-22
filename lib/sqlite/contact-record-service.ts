@@ -394,9 +394,9 @@ const contactRecordService = (
   const overdueSql = (codes: readonly string[]): string =>
     `COALESCE((SELECT SUM(o.open_amount) FROM party_account pa
       JOIN party_open_item o ON o.account_id = pa.id
-      JOIN party_movement m ON m.id = o.movement_id AND m.side = 'debit'
-      LEFT JOIN party_item_due d ON d.movement_id = m.id AND d.deleted_at IS NULL
-      WHERE ${scopeSql(codes)} AND ${dueDaySql(dueBy)} < ${quote(today())}), 0)`;
+        AND o.side = 'debit'
+      LEFT JOIN party_item_due d ON d.movement_id = o.movement_id AND d.deleted_at IS NULL
+      WHERE ${scopeSql(codes)} AND ${dueDaySql(dueBy, "o")} < ${quote(today())}), 0)`;
   const openingSql = (side: "debit" | "credit", code: string): string =>
     `COALESCE((SELECT m.amount FROM party_movement m
       WHERE m.source_type = '${PARTY_RECORD_TYPES.account}'

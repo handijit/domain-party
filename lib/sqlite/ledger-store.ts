@@ -87,7 +87,24 @@ import type { AllocationPreviewRule, LedgerApi } from "./store-types";
 const RECORD_TYPE = /^[a-z][a-z0-9]*\.[a-z][a-z0-9_]*$/;
 const SETTLING = new Set(SETTLING_KINDS);
 /** The SQL condition that leaves out unmatched collections and payments (advances). */
-const FALLS_DUE = `m.kind NOT IN (${SETTLING_KINDS.map((kind) => `'${kind}'`).join(", ")})`;
+const fallsDue = (row: "m" | "o"): string =>
+  `${row}.kind NOT IN (${SETTLING_KINDS.map((kind) => `'${kind}'`).join(", ")})`;
+/** An open item: what is open, and what a list of open items reads of its movement. */
+const OPEN_ITEM_COLUMNS = [
+  "movement_id",
+  "account_id",
+  "currency",
+  "open_amount",
+  "side",
+  "date",
+  "due_date",
+  "kind",
+] as const;
+type OpenItemRow = Readonly<
+  Record<Exclude<(typeof OPEN_ITEM_COLUMNS)[number], "open_amount">, string>
+> & { readonly open_amount: number };
+const OPEN_ITEM_INSERT = `INSERT INTO party_open_item (${OPEN_ITEM_COLUMNS.join(", ")})
+  VALUES (${OPEN_ITEM_COLUMNS.map(() => "?").join(", ")})`;
 const LIVE_ALLOCATION = "reversal_of IS NULL AND reversed_by IS NULL";
 /**
  * The credit kinds that pay an item off for the payment figures: the settling ones (collection,
@@ -234,12 +251,16 @@ const createLedgerStore = (
     const open = movement.openAmount + delta;
     if (open > 0)
       run(
-        `INSERT INTO party_open_item (movement_id, account_id, currency, open_amount) VALUES (?, ?, ?, ?)
+        `${OPEN_ITEM_INSERT}
          ON CONFLICT (movement_id) DO UPDATE SET open_amount = excluded.open_amount`,
         movement.id,
         movement.accountId,
         movement.currency,
-        open
+        open,
+        movement.side,
+        movement.date,
+        movement.dueDate,
+        movement.kind
       );
     else run("DELETE FROM party_open_item WHERE movement_id = ?", movement.id);
   };
@@ -895,7 +916,8 @@ const createLedgerStore = (
     if (day === null) return { sql: "party_open_item", params: [] };
     const scope = inAccounts("p.account_id", accountIds);
     return {
-      sql: `(SELECT * FROM (SELECT p.id AS movement_id, p.account_id, p.currency,
+      sql: `(SELECT * FROM (SELECT p.id AS movement_id, p.account_id, p.currency, p.side, p.date,
+          p.due_date, p.kind,
           p.amount - COALESCE((SELECT SUM(al.amount) FROM party_allocation al
             WHERE (al.debit_id = p.id OR al.credit_id = p.id) AND al.date <= ?
               AND al.reversal_of IS NULL AND al.reversed_by IS NULL), 0) AS open_amount
@@ -931,10 +953,9 @@ const createLedgerStore = (
     const open = openItemsOn(pastDay(asOf), accountIds);
     const scope = inAccounts("o.account_id", accountIds);
     const rows = all<{ account_id: string; side: MovementSide; open: number }>(
-      `SELECT o.account_id, m.side, SUM(o.open_amount) AS open
-       FROM ${open.sql} o JOIN party_movement m ON m.id = o.movement_id
-       WHERE ${FALLS_DUE} AND m.due_date < ? ${scope.sql}
-       GROUP BY o.account_id, m.side`,
+      `SELECT o.account_id, o.side, SUM(o.open_amount) AS open FROM ${open.sql} o
+       WHERE ${fallsDue("o")} AND o.due_date < ? ${scope.sql}
+       GROUP BY o.account_id, o.side`,
       ...open.params,
       asOf ?? ctx.today(),
       ...scope.params
@@ -1131,13 +1152,12 @@ const createLedgerStore = (
       open_amount: number;
     }>(
       `SELECT o.account_id, a.contact_id, c.name AS contact_name, a.code, a.name, a.currency,
-         m.due_date, o.open_amount
+         o.due_date, o.open_amount
        FROM ${open.sql} o
-       JOIN party_movement m ON m.id = o.movement_id
        JOIN party_account a ON a.id = o.account_id
        JOIN party_contact c ON c.id = a.contact_id
-       WHERE ${FALLS_DUE} AND m.side = ? AND (? IS NULL OR a.currency = ?) ${scope.sql}
-       ORDER BY c.name_sort, a.code_sort, o.account_id, m.due_date, o.movement_id`,
+       WHERE ${fallsDue("o")} AND o.side = ? AND (? IS NULL OR a.currency = ?) ${scope.sql}
+       ORDER BY c.name_sort, a.code_sort, o.account_id, o.due_date, o.movement_id`,
       ...open.params,
       side,
       currency ?? null,
@@ -1182,7 +1202,7 @@ const createLedgerStore = (
     limit,
   }: DueQuery = {}): { rows: DueItem[]; total: number } => {
     const day = asOf ?? ctx.today();
-    const where = ["o.movement_id IS NOT NULL", FALLS_DUE];
+    const where = ["o.movement_id IS NOT NULL", fallsDue("m")];
     const params: SqlValue[] = [];
     const add = (condition: string, value: SqlValue): void => {
       where.push(condition);
@@ -1296,7 +1316,7 @@ const createLedgerStore = (
             AND c.kind IN (${PAYING_CREDIT_SQL})) AS closed_on
        FROM party_movement m LEFT JOIN party_open_item o ON o.movement_id = m.id
        WHERE m.side = 'debit' AND m.amount > 0 AND m.reversal_of IS NULL
-         AND m.reversed_by IS NULL AND ${FALLS_DUE} AND o.movement_id IS NULL
+         AND m.reversed_by IS NULL AND ${fallsDue("m")} AND o.movement_id IS NULL
          AND m.kind IN (SELECT value FROM json_each(?))
          AND (? IS NULL OR m.account_id IN (SELECT value FROM json_each(?)))`,
       JSON.stringify(kinds),
@@ -1648,48 +1668,46 @@ const createLedgerStore = (
 
       // Open items: what each live movement has not matched (data contract §11.6).
       const expectedOpen = new Map(
-        all<{ id: string; account_id: string; currency: string; open: number }>(
-          `SELECT m.id, m.account_id, m.currency, m.amount - COALESCE((SELECT SUM(al.amount)
+        all<OpenItemRow>(
+          `SELECT m.id AS movement_id, m.account_id, m.currency, m.amount - COALESCE((SELECT SUM(al.amount)
              FROM party_allocation al WHERE (al.debit_id = m.id OR al.credit_id = m.id)
-               AND al.reversal_of IS NULL AND al.reversed_by IS NULL), 0) AS open
+               AND al.reversal_of IS NULL AND al.reversed_by IS NULL), 0) AS open_amount,
+             m.side, m.date, m.due_date, m.kind
            FROM party_movement m
            WHERE m.reversal_of IS NULL AND m.reversed_by IS NULL AND m.amount > 0
              AND ${inScope("m.account_id")}`,
           ...scopeParams
         )
-          .filter((row) => row.open > 0)
-          .map((row) => [row.id, row])
+          .filter((row) => row.open_amount > 0)
+          .map((row) => [row.movement_id, row])
       );
-      for (const row of all<{ movement_id: string; open_amount: number }>(
-        `SELECT movement_id, open_amount FROM party_open_item WHERE ${inScope("account_id")}`,
+      const wrong = new Set<string>();
+      for (const row of all<OpenItemRow>(
+        `SELECT * FROM party_open_item WHERE ${inScope("account_id")}`,
         ...scopeParams
       )) {
         const expected = expectedOpen.get(row.movement_id);
-        expectedOpen.delete(row.movement_id);
-        if (expected?.open === row.open_amount) continue;
-        fixed += 1;
-        if (expected === undefined)
-          run(
-            "DELETE FROM party_open_item WHERE movement_id = ?",
-            row.movement_id
-          );
-        else
-          run(
-            "UPDATE party_open_item SET open_amount = ? WHERE movement_id = ?",
-            expected.open,
-            row.movement_id
-          );
-      }
-      for (const row of expectedOpen.values()) {
-        fixed += 1;
+        if (
+          expected !== undefined &&
+          OPEN_ITEM_COLUMNS.every((column) => expected[column] === row[column])
+        ) {
+          expectedOpen.delete(row.movement_id);
+          continue;
+        }
+        wrong.add(row.movement_id);
         run(
-          "INSERT INTO party_open_item (movement_id, account_id, currency, open_amount) VALUES (?, ?, ?, ?)",
-          row.id,
-          row.account_id,
-          row.currency,
-          row.open
+          "DELETE FROM party_open_item WHERE movement_id = ?",
+          row.movement_id
         );
       }
+      for (const row of expectedOpen.values()) {
+        wrong.add(row.movement_id);
+        run(
+          OPEN_ITEM_INSERT,
+          ...OPEN_ITEM_COLUMNS.map((column) => row[column])
+        );
+      }
+      fixed += wrong.size;
 
       // Balances: the totals of each account's movements.
       const expected = all<BalanceRow>(

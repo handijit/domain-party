@@ -87,20 +87,17 @@ type OpenRow = MovementRow & {
   due_version: number | null;
 };
 
-/**
- * Each account's open debits put together (`columns`). The day due is read from an index alone;
- * the oldest day is read from the movements themselves, so it is asked of few accounts.
- */
+/** Each account's open debits put together (`columns`). */
 const openDebitsSql = (
   columns: string,
   where = ""
 ): string => `SELECT o.account_id, ${columns}
-  FROM party_open_item o JOIN party_movement m ON m.id = o.movement_id
-  LEFT JOIN party_item_due d ON d.movement_id = m.id AND d.deleted_at IS NULL
-  WHERE m.side = 'debit'${where} GROUP BY o.account_id`;
-const OLDEST = "MIN(m.date) AS oldest";
+  FROM party_open_item o
+  LEFT JOIN party_item_due d ON d.movement_id = o.movement_id AND d.deleted_at IS NULL
+  WHERE o.side = 'debit'${where} GROUP BY o.account_id`;
+const OLDEST = "MIN(o.date) AS oldest";
 const earliestDue = (dueBy: DueBasis): string =>
-  `MIN(${dueDaySql(dueBy)}) AS due`;
+  `MIN(${dueDaySql(dueBy, "o")}) AS due`;
 
 const DEBTOR_ORDER: Readonly<
   Record<

@@ -114,8 +114,12 @@ const readPage = <R extends { id: string }>(
   const clauses = where.filter((clause) => clause !== null);
   const condition = clauses.map(({ sql }) => `(${sql})`).join(" AND ");
   const params = clauses.flatMap((clause) => clause.params);
+  // SQLite leaves an unused LEFT JOIN out of a plain query but never out of a COUNT, and LIMIT -1
+  // (every row) keeps it from folding the two back into one: without it the count reads each table.
   const { total } = db
-    .prepare(`SELECT COUNT(*) AS total FROM ${from} WHERE ${condition}`)
+    .prepare(
+      `SELECT COUNT(*) AS total FROM (SELECT 1 FROM ${from} WHERE ${condition} LIMIT -1)`
+    )
     .get(...params) as { total: number };
   const ids = (
     db

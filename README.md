@@ -190,7 +190,9 @@ its ledger. It keeps no stock, prices or documents of its own; those packages na
 - **Ledger**: `party_movement` and `party_allocation` are only added to; a reversal is a new row.
   A source (`sourceType`, `sourceId`) is posted once per account. Matching another currency at another rate
   posts the exchange difference. `party_balance`, `party_open_item` and `party_payment_stat` are
-  derived and rebuild (`rebuildBalances`, `rebuildPaymentStats`).
+  derived and rebuild (`rebuildBalances`, `rebuildPaymentStats`). An open item carries its
+  movement's `side`, `date`, `due_date` and `kind`: a report of open or late debts reads
+  `party_open_item o` alone, its day from `dueDaySql(dueBy, "o")`, without joining the movements.
 
 ## Customer account (cari)
 

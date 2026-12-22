@@ -428,9 +428,13 @@ const openItem = defineTable({
     account_id: { type: "id", references: "party_account" },
     currency: { type: "text" },
     open_amount: { type: "integer", scale: "kurus", specName: "acik_tutar" },
+    side: { type: "text" },
+    date: { type: "date" },
+    due_date: { type: "date" },
+    kind: { type: "text" },
   },
   description:
-    "What a movement has not yet matched, rebuilt from the movements and allocations (never synced).",
+    "What a movement has not yet matched, with the movement's own side, days and kind, rebuilt from the movements and allocations (never synced).",
 });
 
 const paymentStat = defineTable({

@@ -6,6 +6,22 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-22
+
+### Added
+
+- `party_open_item` carries its movement's `side`, `date`, `due_date` and `kind` (schema version 6), and
+  `dueDaySql(dueBy, "o")` reads a debt's day from it: a report of open debts needs no movement read.
+- `party_movement_day_idx`: totals of a period, by side and kind, are read from an index alone.
+
+### Fixed
+
+- The first look at the debtors, the overdue accounts and the aging after the computer starts read a page of
+  the file for nearly every open debt; it now reads one index.
+- `contacts.list` read every account for each contact (balance, overdue, inactive): with 20,000 contacts the
+  page took minutes. It finds a contact's accounts by their index.
+- The contact list's count no longer reads the tables a card is only shown with.
+
 ## [1.10.3] - 2026-12-22
 
 ### Fixed

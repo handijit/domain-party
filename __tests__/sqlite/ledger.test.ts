@@ -941,7 +941,7 @@ describe("rebuilding the derived tables", () => {
       `UPDATE party_open_item SET open_amount = 5 WHERE movement_id = '${debit.id}'`
     );
     db.exec(
-      `INSERT INTO party_open_item VALUES ('${credit.id}', '${account}', 'TRY', 9)`
+      `INSERT INTO party_open_item VALUES ('${credit.id}', '${account}', 'TRY', 9, 'credit', '2026-01-01', '2026-01-01', 'collection')`
     );
     db.exec("DELETE FROM party_open_item WHERE 0");
     expect(store.ledger.rebuildBalances([account])).toEqual({

@@ -71,11 +71,11 @@ describe("the schema", () => {
     const db = new DatabaseSync(":memory:");
     migrateDataTables(db);
     expect(partySchemaVersion(db)).toBe(0);
-    expect(migratePartySchema(db)).toEqual({ from: 0, to: 5 });
-    expect(migratePartySchema(db)).toEqual({ from: 5, to: 5 });
-    expect(PARTY_SCHEMA_STEPS).toHaveLength(5);
+    expect(migratePartySchema(db)).toEqual({ from: 0, to: 6 });
+    expect(migratePartySchema(db)).toEqual({ from: 6, to: 6 });
+    expect(PARTY_SCHEMA_STEPS).toHaveLength(6);
     expect(PARTY_SCHEMA_STEPS[0]).toBe(PARTY_SCHEMA_SQL);
-    expect(PARTY_SCHEMA_VERSION).toBe(5);
+    expect(PARTY_SCHEMA_VERSION).toBe(6);
     db.exec(
       `INSERT INTO party_contact (id, version, created_at, updated_at, kind, code, code_key, name)
        VALUES ('0193a3c4-7e21-7a3b-9c4d-000000000001', 1, '2026-01-01T00:00:00.000Z',
@@ -123,7 +123,7 @@ describe("the schema", () => {
        VALUES ('0193a3c4-7e21-7a3b-9c4d-000000000001', 1, '2026-01-01T00:00:00.000Z',
          '2026-01-01T00:00:00.000Z', 'customer', 'C1', 'c1', 'Ada')`
     );
-    expect(migratePartySchema(db)).toEqual({ from: 1, to: 5 });
+    expect(migratePartySchema(db)).toEqual({ from: 1, to: 6 });
     expect(
       db
         .prepare("SELECT name, preferred_channel, source FROM party_contact")

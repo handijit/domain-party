@@ -392,6 +392,33 @@ DROP INDEX party_open_item_account_idx;
 `;
 
 /**
+ * The sixth step (version 6, 1.11.0): an open item carries its movement's side, days and kind,
+ * which never change once posted, so what is owed and what is late is read from
+ * `party_open_item_late_idx` alone; `party_movement_day_idx` answers a period's totals.
+ */
+const PARTY_SCHEMA_STEP_6_SQL = `
+CREATE TABLE party_open_item_next (
+  movement_id TEXT PRIMARY KEY REFERENCES party_movement (id),
+  account_id TEXT NOT NULL REFERENCES party_account (id),
+  currency TEXT NOT NULL ${CURRENCY_CHECK},
+  open_amount INTEGER NOT NULL CHECK (open_amount > 0),
+  side TEXT NOT NULL CHECK (side IN ('debit', 'credit')),
+  date TEXT NOT NULL,
+  due_date TEXT NOT NULL,
+  kind TEXT NOT NULL
+);
+INSERT INTO party_open_item_next
+  SELECT o.movement_id, o.account_id, o.currency, o.open_amount, m.side, m.date, m.due_date, m.kind
+  FROM party_open_item o JOIN party_movement m ON m.id = o.movement_id ORDER BY o.rowid;
+DROP TABLE party_open_item;
+ALTER TABLE party_open_item_next RENAME TO party_open_item;
+CREATE INDEX party_open_item_late_idx
+  ON party_open_item (account_id, side, due_date, open_amount, date, kind, movement_id);
+CREATE INDEX party_movement_day_idx ON party_movement (date, side, kind, amount)
+  WHERE deleted_at IS NULL AND reversal_of IS NULL AND reversed_by IS NULL;
+`;
+
+/**
  * Every step, in order: step `n` takes the tables from version `n - 1` to `n`. An engine's
  * migration chain names these (or `PARTY_MODULE`), never one version's SQL alone, so that it
  * keeps up when a version is added.
@@ -402,6 +429,7 @@ const PARTY_SCHEMA_STEPS: readonly ModuleStep[] = Object.freeze([
   PARTY_SCHEMA_STEP_3_SQL,
   PARTY_SCHEMA_STEP_4_SQL,
   PARTY_SCHEMA_STEP_5_SQL,
+  PARTY_SCHEMA_STEP_6_SQL,
 ]);
 
 /** The version this package's store expects. */
