@@ -496,7 +496,7 @@ describe("ContactForm", () => {
     type(/^Kaynak/, "Tavsiye");
     choose(/^Limit aşılınca/, "Satışı engelle");
     choose(/^e-Fatura durumu/, "e-Fatura mükellefi");
-    choose(/^Grup/, "—");
+    choose(/^Grup/, "–");
     choose(/^Vade kuralı/, "Ayın belirli günü");
     type(/^Gün/, "15");
     fireEvent.click(screen.getByRole("checkbox", { name: "VIP" }));

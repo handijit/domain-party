@@ -5,7 +5,7 @@ import { PARTY_TEXTS, type PartyTexts } from "../texts/party.texts";
 
 /**
  * A debt-positive balance in words, as the screens write it (app-kit's `formatBalance`):
- * "1.200,00 TL borçlu", "50,00 USD alacaklı", "—" when nothing is owed; never a signed amount.
+ * "1.200,00 TL borçlu", "50,00 USD alacaklı", "–" when nothing is owed; never a signed amount.
  */
 const balanceInWords = (
   balance: Kurus,

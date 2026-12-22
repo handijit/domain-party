@@ -426,7 +426,7 @@ const PARTY_TEXTS = {
     closing: "Toplam borcunuz",
     owes: "borçlu",
     inCredit: "alacaklı",
-    settled: "—",
+    settled: "–",
   },
   accountLine: {
     previous: "Önceki borcunuz",

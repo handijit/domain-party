@@ -398,7 +398,7 @@ const ContactForm = ({
                 }
                 onChange={(id) => set({ groupId: id === NO_GROUP ? null : id })}
                 options={[
-                  { value: NO_GROUP, label: "—" },
+                  { value: NO_GROUP, label: "–" },
                   ...groups.map((group) => ({
                     value: group.id,
                     label: group.name,

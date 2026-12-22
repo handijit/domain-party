@@ -20,7 +20,7 @@ const lira = (kurus: number): string =>
   `${formatLira(kurus as never, { symbol: false })} TL`;
 const balanceText = (kurus: number): string =>
   kurus === 0
-    ? "—"
+    ? "–"
     : kurus > 0
       ? `${lira(kurus)} borçlu`
       : `${lira(-kurus)} alacaklı`;

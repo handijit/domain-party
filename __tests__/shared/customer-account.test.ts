@@ -68,7 +68,7 @@ describe("a balance in words", () => {
   test("says who owes, never a sign, in its own currency", () => {
     expect(balanceInWords(k(120_000))).toBe("1.200,00 TL borçlu");
     expect(balanceInWords(k(-5_000))).toBe("50,00 TL alacaklı");
-    expect(balanceInWords(k(0))).toBe("—");
+    expect(balanceInWords(k(0))).toBe("–");
     expect(balanceInWords(k(1_250), "HAS-G")).toMatch(/^1,250.* borçlu$/);
   });
 });

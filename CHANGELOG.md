@@ -6,6 +6,12 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-22
+
+### Changed
+
+- A settled balance and an empty group read "–", as every empty value of ui does; they were "—".
+
 ## [1.9.0] - 2026-12-22
 
 ### Added

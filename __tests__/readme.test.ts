@@ -270,7 +270,7 @@ describe("README: the card's record, the statement and the merge", () => {
     expect(
       accountLine(statement, { document: asKurus(161_940), own: [invoiceId] })
     ).toMatchObject({
-      previous: "—",
+      previous: "–",
       document: "1.619,40 TL",
       paid: null,
       total: "1.619,40 TL borçlu",
