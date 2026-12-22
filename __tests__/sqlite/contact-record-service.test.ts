@@ -81,6 +81,85 @@ const open = (
   return { ...opened, service, row, add, change, list, names, owe };
 };
 
+// Guard: a kind was read back only from what no other kind had; of two sharing a trait the first
+// was shown, and the next save wrote it.
+describe("kinds that share a trait", () => {
+  test.each([
+    [
+      "what the card and the account say",
+      {
+        person: { kind: "customer", entity: "person", accountKind: "person" },
+        company: { kind: "customer", entity: "company", accountKind: "person" },
+        supplier: { kind: "supplier", entity: "company" },
+        carrier: { kind: "supplier", entity: "person" },
+      },
+    ],
+    [
+      "a default that another kind names",
+      { firm: { kind: "customer" }, person: { entity: "person" } },
+    ],
+    [
+      "one role and more",
+      {
+        guest: { roles: ["guest"] },
+        host: { roles: ["guest", "host"] },
+        guide: { roles: ["guest"], entity: "person" },
+      },
+    ],
+  ] as const)("are told apart by %s", (_, kinds) => {
+    for (const keyedBy of ["account", "contact"] as const)
+      for (const openAccount of keyedBy === "contact"
+        ? [true, false]
+        : [true]) {
+        const { add, change, row, service } = open({
+          kinds,
+          keyedBy,
+          openAccount,
+        });
+        for (const kind of Object.keys(kinds)) {
+          const id = add({ name: kind, kind });
+          expect(row(id)["kind"]).toBe(kind);
+          change(id, { name: `${kind} 2` });
+          expect(row(id)["kind"]).toBe(kind);
+          expect(service.find("name", `${kind} 2`)).toEqual([id]);
+        }
+      }
+  });
+
+  test("are refused when nothing tells them apart", () => {
+    expect(() =>
+      open({ kinds: { firm: {}, dealer: { kind: "customer" } } })
+    ).toThrow(/"firm" and "dealer"/);
+  });
+});
+
+test("finds a record by the card's own fields and by the engine's", () => {
+  const w = open({
+    keyedBy: "contact",
+    extension: {
+      from: "",
+      finds: {
+        city: (value) => ({ sql: "c.city = ?", params: [value] }),
+      },
+    },
+  });
+  const values = {
+    name: "Işık Ltd",
+    code: "M-7",
+    person_no: "77",
+    tax_number: "1234567890",
+    city: "Bursa",
+  };
+  const id = w.add(values);
+  w.add({ name: "Başka" });
+  for (const [field, value] of Object.entries(values))
+    expect(w.service.find(field, value)).toEqual([id]);
+  for (const field of ["person_no", "tax_number", "phone"])
+    expect(w.service.find(field, "")).toEqual([]);
+  expect(w.service.find("name", "IŞIK LTD")).toEqual([id]);
+  expect(w.service.find("notes", "x")).toBeUndefined();
+});
+
 describe("a record that is an account", () => {
   test("keeps the card, its account's terms and its devir in one save", () => {
     const { row, add, change, store, service } = open({ roles: ["vip"] });

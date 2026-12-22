@@ -1,5 +1,10 @@
 import { mergeTexts } from "@handijitcom/app-kit";
-import { DATA_TEXTS, DataError, isCalendarDate } from "@handijitcom/data";
+import {
+  DATA_TEXTS,
+  DataError,
+  isCalendarDate,
+  uniqueKey,
+} from "@handijitcom/data";
 import type { DataContext, SqlValue } from "@handijitcom/data/sqlite";
 import { BASE_CURRENCY } from "@handijitcom/decimal";
 import type { Kurus, Rate6 } from "@handijitcom/decimal";
@@ -100,6 +105,11 @@ type ContactRecordExtension = {
   readonly filters?: Readonly<
     Record<string, (value: FilterValue) => Clause | null>
   >;
+  /**
+   * How a field of the row finds its records (`client_no: (value) => ({ sql: "s.client_no = ?",
+   * params: [value] })`, over an index): an import asks it for every row of a file.
+   */
+  readonly finds?: Readonly<Record<string, (value: string) => Clause>>;
   /** The list's further orders: a field and the SQL it is ordered by. */
   readonly sorts?: Readonly<Record<string, string>>;
 };
@@ -140,7 +150,7 @@ type ContactRecordServiceOptions = {
 
 /** The card's record service, and its way between a record's id and its contact. */
 type ContactRecordService = RecordService &
-  Required<Pick<RecordService, "undoInsert" | "restore">> & {
+  Required<Pick<RecordService, "find" | "undoInsert" | "restore">> & {
     /** The contact of a live record; `PartyError` `NOT_FOUND` without one. */
     readonly contactOf: (id: string) => ContactId;
     /** The live record of a contact (its first), or null. */
@@ -198,6 +208,9 @@ const DUE_RULES: ReadonlySet<unknown> = new Set([
   "day-of-month",
 ]);
 
+/** The most records one value of a field finds. */
+const MAX_FOUND = 50;
+
 const quote = (value: string): string => `'${value.replace(/'/g, "''")}'`;
 const text = (value: unknown): string =>
   typeof value === "string" ? value : "";
@@ -207,21 +220,41 @@ const amountOf = (value: unknown): number =>
 /** The accounts that are nobody's own: a family's, a household's and a unit's. */
 const SHARED = "COALESCE(pa.kind, '') IN ('family', 'household', 'unit')";
 
-/** The engine's kind of a card, in SQL. */
+/** What a kind writes on a new card and its account, the defaults filled in. */
+const writtenBy = (spec: ContactKindSpec) => ({
+  kind: spec.kind ?? "customer",
+  entity: spec.entity ?? "company",
+  roles: [...new Set(spec.roles ?? [])].sort(),
+  accountKind: spec.accountKind ?? "",
+});
+
+/**
+ * The engine's kind of a card, in SQL. The kind's roles say it first; then all of what the kind
+ * writes, so that two kinds may share a trait; then, on a card changed since, what only one kind
+ * has.
+ */
 const kindSql = (kinds: ContactRecordServiceOptions["kinds"]): string => {
   const entries = Object.entries(kinds);
-  // The kind's roles say it first; then what only one kind has of the card's own notions.
-  const byRole = entries
-    .filter(([, spec]) => (spec.roles ?? []).length > 0)
-    .map(
-      ([name, spec]) =>
-        `WHEN ${(spec.roles as readonly string[])
-          .map(
-            (role) =>
-              `EXISTS (SELECT 1 FROM json_each(c.roles) r WHERE r.value = ${quote(role)})`
-          )
-          .join(" AND ")} THEN ${quote(name)}`
+  const when = (conditions: readonly string[], name: string): string =>
+    `WHEN ${conditions.join(" AND ")} THEN ${quote(name)}`;
+  const cardOf = (spec: ContactKindSpec): string[] => {
+    const { kind, entity } = writtenBy(spec);
+    return [`c.kind = ${quote(kind)}`, `c.entity = ${quote(entity)}`];
+  };
+  const allOf = (spec: ContactKindSpec): string[] => [
+    ...cardOf(spec),
+    `COALESCE(a.kind, '') = ${quote(writtenBy(spec).accountKind)}`,
+  ];
+  const wears = (spec: ContactKindSpec): string[] =>
+    writtenBy(spec).roles.map(
+      (role) =>
+        `EXISTS (SELECT 1 FROM json_each(c.roles) r WHERE r.value = ${quote(role)})`
     );
+  // The kind of more roles first: it wears the other's too.
+  const byRole = entries
+    .filter(([, spec]) => wears(spec).length > 0)
+    .sort(([, one], [, other]) => wears(other).length - wears(one).length);
+  const others = entries.filter(([, spec]) => wears(spec).length === 0);
   const byTrait = (
     [
       ["kind", "c.kind"],
@@ -242,10 +275,18 @@ const kindSql = (kinds: ContactRecordServiceOptions["kinds"]): string => {
       )
   );
   const fallback = quote(entries[0]?.[0] as string);
-  const cases = [...byRole, ...byTrait];
-  return cases.length === 0
+  return entries.length === 1
     ? fallback
-    : `CASE ${cases.join(" ")} ELSE ${fallback} END`;
+    : `CASE ${[
+        ...byRole.map(([name, spec]) =>
+          when([...wears(spec), ...allOf(spec)], name)
+        ),
+        ...byRole.map(([name, spec]) => when(wears(spec), name)),
+        ...others.map(([name, spec]) => when(allOf(spec), name)),
+        ...byTrait,
+        // A card without its account.
+        ...others.map(([name, spec]) => when(cardOf(spec), name)),
+      ].join(" ")} ELSE ${fallback} END`;
 };
 
 const checkOptions = ({
@@ -273,6 +314,16 @@ const checkOptions = ({
       'one amount field cannot hold currencies of different decimals; pass keyedBy: "contact"'
     );
   if (Object.keys(kinds).length === 0) fail("pass at least one kind");
+  const written = new Map<string, string>();
+  for (const [name, spec] of Object.entries(kinds)) {
+    const key = JSON.stringify(writtenBy(spec));
+    const same = written.get(key);
+    if (same !== undefined)
+      fail(
+        `the kinds "${same}" and "${name}" write the same card and could not be told apart; give one a role`
+      );
+    written.set(key, name);
+  }
   if (extension?.id !== undefined && extension.contactOf === undefined)
     fail("an extension with an id needs contactOf, for its restore");
   if (extension?.id !== undefined && accounts === "all")
@@ -505,20 +556,72 @@ const contactRecordService = (
       : { ...row, ...extension.read(row) };
   };
 
-  const readRaw = (condition: string, id: string): Raw | null =>
-    (db
-      .prepare(
-        `SELECT ${selectSql()} FROM ${FROM} WHERE ${LIVE.sql} AND ${condition} = ?`
-      )
-      .get(id) as Raw | undefined) ?? null;
+  /**
+   * The record of an id. The joins start from the card, so the card is named too, or every card
+   * would be read to find one.
+   */
+  const readRaw = (id: string): Raw | null => {
+    const contactId =
+      extension?.id !== undefined
+        ? (extension.contactOf as (id: string) => ContactId | null)(id)
+        : byContact || isAll
+          ? null
+          : (party.accounts.get(id as AccountId)?.contactId ?? null);
+    return (
+      (db
+        .prepare(
+          `SELECT ${selectSql()} FROM ${FROM} WHERE ${LIVE.sql} AND ${KEY} = ?${contactId === null ? "" : " AND c.id = ?"}`
+        )
+        .get(id, ...(contactId === null ? [] : [contactId])) as
+        Raw | undefined) ?? null
+    );
+  };
+
+  /** What a field is compared by, over the card's indexes and in the form the card keeps. */
+  const FINDS: Readonly<Record<string, (value: string) => Clause>> = {
+    ...(isAll
+      ? {}
+      : {
+          name: (value) => ({
+            sql: "c.name_key = ?",
+            params: [uniqueKey(value)],
+          }),
+        }),
+    code: (value) => ({ sql: "c.code_key = ?", params: [uniqueKey(value)] }),
+    person_no: (value) => ({
+      sql: "c.person_no_key = ? AND c.person_no_key <> ''",
+      params: [uniqueKey(value)],
+    }),
+    tax_number: (value) => ({
+      sql: "c.tax_number = ? AND c.tax_number <> ''",
+      params: [value.trim()],
+    }),
+    phone: (value) => ({
+      sql: "c.phone_e164 = ? AND c.phone_e164 <> ''",
+      params: [value.trim()],
+    }),
+    ...extension?.finds,
+  };
+
+  const find = (name: string, value: string): string[] | undefined => {
+    if (!Object.hasOwn(FINDS, name)) return undefined;
+    const { sql, params } = (FINDS[name] as (value: string) => Clause)(value);
+    return (
+      db
+        .prepare(
+          `SELECT ${KEY} AS id FROM ${FROM} WHERE ${LIVE.sql} AND (${sql}) ORDER BY ${KEY} LIMIT ${String(MAX_FOUND)}`
+        )
+        .all(...params) as { id: string }[]
+    ).map((row) => row.id);
+  };
 
   const get = (id: string): RecordServiceRow | null => {
-    const raw = readRaw(KEY, id);
+    const raw = readRaw(id);
     return raw === null ? null : toRow(raw);
   };
 
   const requireRaw = (id: string): Raw => {
-    const raw = readRaw(KEY, id);
+    const raw = readRaw(id);
     if (raw === null)
       throw partyError(
         texts,
@@ -1054,6 +1157,7 @@ const contactRecordService = (
   return {
     list,
     get,
+    find,
     save: (save, previous) =>
       write(() => saveRecord(save, previous), save.values),
     remove: removeRecord(false),

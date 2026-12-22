@@ -6,6 +6,20 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-22
+
+### Added
+
+- `contactRecordService` answers `find(field, value)` over the card's indexes (name, code, person number, tax
+  number, phone), and `extension.finds` adds the engine's own fields. With `@handijitcom/engine-kit` 2.7 an
+  import of 1,000 rows into 5,000 customers takes seconds instead of a minute or more.
+
+### Fixed
+
+- `contactRecordService` reads one record through its card's index instead of walking every card.
+- Two kinds that share a trait are told apart by everything they write; the first of them was shown, and
+  written with the next save. Kinds that write the very same card are refused when the service is made.
+
 ## [1.8.1] - 2026-12-22
 
 ### Changed
