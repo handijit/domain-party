@@ -13,7 +13,7 @@ import {
   partyError,
   isCurrentOn,
   isValidEDocumentAlias,
-  SETTLING_KINDS,
+  UNDUE_KINDS,
   UNKNOWN_TCKN,
   validateContact,
 } from "@handijitcom/domain-party";
@@ -103,7 +103,7 @@ const BALANCE_FILTERS = {
 const OVERDUE = `EXISTS (SELECT 1 FROM party_open_item o
   JOIN party_account oa ON oa.id = o.account_id
   WHERE oa.contact_id = c.id AND oa.deleted_at IS NULL AND o.due_date < ?
-    AND o.kind NOT IN (${SETTLING_KINDS.map((kind) => `'${kind}'`).join(", ")}))`;
+    AND o.kind NOT IN (${UNDUE_KINDS.map((kind) => `'${kind}'`).join(", ")}))`;
 
 /** The order duplicate reasons are told in, strongest first (the dedupe order). */
 const DUPLICATE_ORDER: readonly DuplicateReason[] = [

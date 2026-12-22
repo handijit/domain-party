@@ -107,6 +107,7 @@ export {
   MOVEMENT_KINDS,
   PARTY_RECORD_TYPES,
   SETTLING_KINDS,
+  UNDUE_KINDS,
   isMovementKindName,
 } from "./shared/ledger/movement-kinds";
 export { buildStatement, weightedAverageDays } from "./shared/ledger/statement";

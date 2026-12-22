@@ -3,6 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { migrateDataTables, migrateModule } from "@handijitcom/data/sqlite";
 import { describe, expect, test } from "vitest";
 
+import { SETTLING_KINDS, UNDUE_KINDS } from "../../lib/index";
 import type { AccountId, MovementId } from "../../lib/index";
 import {
   createPartyStore,
@@ -66,6 +67,55 @@ const world = () => {
     });
   return { ...opened, contact, first: first.id, second: second.id, debt };
 };
+
+describe("what falls due on no day", () => {
+  test.each(UNDUE_KINDS)("%s: open, and late in no reading", (kind) => {
+    const { store, contact, first } = world();
+    const { id } = store.ledger.post({
+      accountId: first,
+      date: "2026-01-05",
+      dueDate: "2026-01-05",
+      kind,
+      side: "debit",
+      amount: k(100),
+    });
+    const today = "2026-11-20";
+    const late = () => ({
+      contacts: store.contacts.list({ overdue: true }).total,
+      balance: store.ledger.balance(first).overdueDebit,
+      aging: store.ledger.aging({ asOf: today }).length,
+      items: store.ledger.dueItems({ asOf: today }).total,
+      debtors: store.ledger.debtors({
+        today,
+        dueBy: "terms",
+        overdueOnly: true,
+      }).total,
+      owed: store.ledger.receivables({ today, dueBy: "terms" }),
+    });
+    expect(late()).toMatchObject({
+      contacts: 0,
+      balance: 0,
+      aging: 0,
+      items: 0,
+      debtors: 0,
+    });
+    expect(store.ledger.debtors({ today, dueBy: "terms" }).rows).toMatchObject([
+      { contactId: contact.id, dueDate: null },
+    ]);
+    // A day given by hand is a promise, whatever the kind.
+    store.ledger.setDue({ movementId: id, dueOn: "2026-11-10" });
+    expect(late()).toMatchObject({ debtors: 1 });
+  });
+
+  test("a paper and a return still settle nothing by themselves", () => {
+    expect(UNDUE_KINDS).toEqual([
+      ...SETTLING_KINDS,
+      "cheque",
+      "note",
+      "return",
+    ]);
+  });
+});
 
 describe("an open item's own side, days and kind", () => {
   test("follow a debt that is set again, lowered, reversed and removed", () => {

@@ -19,6 +19,7 @@ import {
   isValidAgingBuckets,
   planAllocation,
   SETTLING_KINDS,
+  UNDUE_KINDS,
   weightedAverageDays,
 } from "@handijitcom/domain-party";
 import type {
@@ -86,9 +87,9 @@ import type { AllocationPreviewRule, LedgerApi } from "./store-types";
 /** A record type: `<short name>.<entity>` (catalog §2.6), as a polymorphic reference names it. */
 const RECORD_TYPE = /^[a-z][a-z0-9]*\.[a-z][a-z0-9_]*$/;
 const SETTLING = new Set(SETTLING_KINDS);
-/** The SQL condition that leaves out unmatched collections and payments (advances). */
+/** The SQL condition that leaves out what falls due on no day: an advance, a paper, a return. */
 const fallsDue = (row: "m" | "o"): string =>
-  `${row}.kind NOT IN (${SETTLING_KINDS.map((kind) => `'${kind}'`).join(", ")})`;
+  `${row}.kind NOT IN (${UNDUE_KINDS.map((kind) => `'${kind}'`).join(", ")})`;
 /** An open item: what is open, and what a list of open items reads of its movement. */
 const OPEN_ITEM_COLUMNS = [
   "movement_id",

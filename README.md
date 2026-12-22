@@ -440,7 +440,7 @@ Texts: `PARTY_TEXTS` (Turkish, replaceable). Refusals: `PartyError`, `isPartyErr
 `debtorsReport`, `dueDaySql`. The card's record: `contactFields`, `contactFilters`,
 `contactMoneyField`, `toContactAmount`, `fromContactAmount`. Lists: `CONTACT_KINDS`,
 `PARENT_KINDS`, `LINK_KINDS`, `LOCATION_KINDS`, `ACCOUNT_KINDS`, `MEMBER_ROLES`,
-`MOVEMENT_KINDS`, `SETTLING_KINDS`, `CONTACT_ROLES`, `LIFECYCLES`, `TAX_PROFILES`,
+`MOVEMENT_KINDS`, `SETTLING_KINDS`, `UNDUE_KINDS`, `CONTACT_ROLES`, `LIFECYCLES`, `TAX_PROFILES`,
 `NOTE_CHANNELS`, `PREFERRED_CHANNELS`, `PARTY_RECORD_TYPES`, `DEFAULT_AGING_BUCKETS`, `CONTACT_FIELD_LIMITS`,
 `ACCOUNT_FIELD_LIMITS`, `UNKNOWN_TCKN`.
 

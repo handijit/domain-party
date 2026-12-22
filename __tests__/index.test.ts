@@ -48,6 +48,7 @@ const PURE_EXPORTS = [
   "SETTLING_KINDS",
   "STATEMENT_TEMPLATE_KEY",
   "TAX_PROFILES",
+  "UNDUE_KINDS",
   "UNKNOWN_TCKN",
   "ageItems",
   "agingBucketLabels",

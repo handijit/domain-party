@@ -30,6 +30,18 @@ const SETTLING_KINDS: readonly string[] = [
   "import_close",
 ];
 
+/**
+ * Kinds that fall due on no day: what settles, a cheque or a note given (its own day is the
+ * paper's, followed there) and goods returned. An open one is matched like any other, and is late
+ * only from a payment day given to it by hand.
+ */
+const UNDUE_KINDS: readonly string[] = [
+  ...SETTLING_KINDS,
+  "cheque",
+  "note",
+  "return",
+];
+
 const KIND_NAME = /^[a-z][a-z0-9_]{0,39}$/;
 
 /**
@@ -67,4 +79,5 @@ export {
   MEMBER_ROLES,
   MOVEMENT_KINDS,
   SETTLING_KINDS,
+  UNDUE_KINDS,
 };

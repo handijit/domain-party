@@ -6,6 +6,20 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-22
+
+### Added
+
+- `UNDUE_KINDS`: the movement kinds that fall due on no day, `SETTLING_KINDS` with `cheque`, `note`
+  and `return`.
+
+### Changed
+
+- An open cheque, note or return is no longer late, aged or listed as due: in the debtors report,
+  `dueDaySql("terms")`, the contact list's overdue filter and figure, `receivables`, `debtors`,
+  `balances`, `aging` and `dueItems`. A payment day given by hand still counts under `dueBy`, and
+  what matches what is as it was.
+
 ## [1.11.0] - 2026-12-22
 
 ### Added

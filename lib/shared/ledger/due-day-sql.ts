@@ -1,10 +1,10 @@
 import type { DueBasis } from "../../types/ledger";
-import { SETTLING_KINDS } from "./movement-kinds";
+import { UNDUE_KINDS } from "./movement-kinds";
 
 const BY_BASIS: Readonly<Record<DueBasis, (row: string) => string>> = {
   agreed: () => "d.due_on",
   terms: (row) =>
-    `COALESCE(d.due_on, CASE WHEN ${row}.kind NOT IN (${SETTLING_KINDS.map(
+    `COALESCE(d.due_on, CASE WHEN ${row}.kind NOT IN (${UNDUE_KINDS.map(
       (kind) => `'${kind}'`
     ).join(", ")}) THEN ${row}.due_date END)`,
 };
