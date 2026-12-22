@@ -862,19 +862,80 @@ const createLedgerStore = (
     return { total: rows[0]?.total ?? 0, rows: rows.map(toMovement) };
   };
 
+  /** The day a figure is asked for; null while the books as they stand now answer it. */
+  const pastDay = (asOf: string | undefined): string | null => {
+    if (asOf === undefined) return null;
+    if (!isCalendarDate(asOf))
+      throw invalid([{ field: "asOf", message: errors.dateInvalid }]);
+    return asOf < ctx.today() ? asOf : null;
+  };
+
+  /** `AND <column> IN (…)` for these accounts, read by the column's index; all with null. */
+  const inAccounts = (
+    column: string,
+    accountIds: readonly string[] | null
+  ): { sql: string; params: SqlValue[] } =>
+    accountIds === null
+      ? { sql: "", params: [] }
+      : {
+          sql: `AND ${column} IN (SELECT value FROM json_each(?))`,
+          params: [JSON.stringify(accountIds)],
+        };
+
+  /**
+   * The open items (`o`): the stored ones now, or as they stood at the end of a past day, from the
+   * movements and the matches dated until then. A movement reversed after that day was still open.
+   */
+  const openItemsOn = (
+    day: string | null,
+    accountIds: readonly string[] | null
+  ): { sql: string; params: SqlValue[] } => {
+    if (day === null) return { sql: "party_open_item", params: [] };
+    const scope = inAccounts("p.account_id", accountIds);
+    return {
+      sql: `(SELECT * FROM (SELECT p.id AS movement_id, p.account_id, p.currency,
+          p.amount - COALESCE((SELECT SUM(al.amount) FROM party_allocation al
+            WHERE (al.debit_id = p.id OR al.credit_id = p.id) AND al.date <= ?
+              AND al.reversal_of IS NULL AND al.reversed_by IS NULL), 0) AS open_amount
+        FROM party_movement p LEFT JOIN party_movement r ON r.id = p.reversed_by
+        WHERE p.date <= ? AND p.reversal_of IS NULL AND (r.id IS NULL OR r.date > ?) ${scope.sql})
+        WHERE open_amount > 0)`,
+      params: [day, day, day, ...scope.params],
+    };
+  };
+
+  /** The accounts' totals: the stored ones now, or of the movements until a past day. */
+  const totalsOn = (
+    day: string | null,
+    accountIds: readonly string[] | null
+  ): { sql: string; params: SqlValue[] } => {
+    if (day === null) return { sql: "party_balance", params: [] };
+    const scope = inAccounts("account_id", accountIds);
+    return {
+      sql: `(SELECT account_id, currency,
+          SUM(CASE side WHEN 'debit' THEN amount ELSE 0 END) AS debit,
+          SUM(CASE side WHEN 'credit' THEN amount ELSE 0 END) AS credit,
+          SUM(CASE side WHEN 'debit' THEN amount_base ELSE 0 END) AS debit_base,
+          SUM(CASE side WHEN 'credit' THEN amount_base ELSE 0 END) AS credit_base
+        FROM party_movement WHERE date <= ? ${scope.sql} GROUP BY account_id, currency)`,
+      params: [day, ...scope.params],
+    };
+  };
+
   const overdueOf = (
     accountIds: readonly string[] | null,
-    asOf: string
+    asOf: string | undefined
   ): Map<string, { debit: number; credit: number }> => {
+    const open = openItemsOn(pastDay(asOf), accountIds);
+    const scope = inAccounts("o.account_id", accountIds);
     const rows = all<{ account_id: string; side: MovementSide; open: number }>(
       `SELECT o.account_id, m.side, SUM(o.open_amount) AS open
-       FROM party_open_item o JOIN party_movement m ON m.id = o.movement_id
-       WHERE ${FALLS_DUE} AND m.due_date < ?
-         AND (? IS NULL OR o.account_id IN (SELECT value FROM json_each(?)))
+       FROM ${open.sql} o JOIN party_movement m ON m.id = o.movement_id
+       WHERE ${FALLS_DUE} AND m.due_date < ? ${scope.sql}
        GROUP BY o.account_id, m.side`,
-      asOf,
-      accountIds === null ? null : 1,
-      JSON.stringify(accountIds ?? [])
+      ...open.params,
+      asOf ?? ctx.today(),
+      ...scope.params
     );
     const byAccount = new Map<string, { debit: number; credit: number }>();
     for (const row of rows) {
@@ -909,11 +970,17 @@ const createLedgerStore = (
     };
   };
 
-  const balanceRowOf = (accountId: AccountId): BalanceRow | undefined =>
-    get<BalanceRow>(
-      "SELECT * FROM party_balance WHERE account_id = ?",
+  const balanceRowOf = (
+    accountId: AccountId,
+    asOf?: string
+  ): BalanceRow | undefined => {
+    const totals = totalsOn(pastDay(asOf), [accountId]);
+    return get<BalanceRow>(
+      `SELECT * FROM ${totals.sql} WHERE account_id = ?`,
+      ...totals.params,
       accountId
     );
+  };
 
   const balance = (
     accountId: AccountId,
@@ -922,8 +989,8 @@ const createLedgerStore = (
     const account = requireAccount(accountId);
     return toBalance(
       account,
-      balanceRowOf(accountId),
-      overdueOf([accountId], asOf ?? ctx.today())
+      balanceRowOf(accountId, asOf),
+      overdueOf([accountId], asOf)
     );
   };
 
@@ -938,10 +1005,10 @@ const createLedgerStore = (
     );
     const overdue = overdueOf(
       accounts.map((account) => account.id),
-      asOf ?? ctx.today()
+      asOf
     );
     return accounts.map((account) =>
-      toBalance(account, balanceRowOf(account.id), overdue)
+      toBalance(account, balanceRowOf(account.id as AccountId, asOf), overdue)
     );
   };
 
@@ -965,7 +1032,8 @@ const createLedgerStore = (
       where.push("a.status = ?");
       params.push(status);
     }
-    const overdue = overdueOf(null, asOf ?? ctx.today());
+    const overdue = overdueOf(null, asOf);
+    const totals = totalsOn(pastDay(asOf), null);
     // In Turkish order by the contact's name, then the account's code (their sort keys).
     return all<
       BalanceRow & {
@@ -979,10 +1047,11 @@ const createLedgerStore = (
     >(
       `SELECT b.*, a.id, a.contact_id, c.name AS contact_name, a.code, a.name,
            a.currency AS account_currency
-         FROM party_balance b JOIN party_account a ON a.id = b.account_id
+         FROM ${totals.sql} b JOIN party_account a ON a.id = b.account_id
          JOIN party_contact c ON c.id = a.contact_id
          WHERE ${where.join(" AND ")}
          ORDER BY c.name_sort, a.code_sort, a.id`,
+      ...totals.params,
       ...params
     ).map((row) => ({
       ...toBalance(
@@ -1047,6 +1116,8 @@ const createLedgerStore = (
         `ledger.aging: limits must be 1 to 12 rising whole days above zero, received ${JSON.stringify(limits)}`
       );
     const day = asOf ?? ctx.today();
+    const open = openItemsOn(pastDay(asOf), accountIds ?? null);
+    const scope = inAccounts("o.account_id", accountIds ?? null);
     const rows = all<{
       account_id: string;
       contact_id: string;
@@ -1059,18 +1130,17 @@ const createLedgerStore = (
     }>(
       `SELECT o.account_id, a.contact_id, c.name AS contact_name, a.code, a.name, a.currency,
          m.due_date, o.open_amount
-       FROM party_open_item o
+       FROM ${open.sql} o
        JOIN party_movement m ON m.id = o.movement_id
        JOIN party_account a ON a.id = o.account_id
        JOIN party_contact c ON c.id = a.contact_id
-       WHERE ${FALLS_DUE} AND m.side = ? AND (? IS NULL OR a.currency = ?)
-         AND (? IS NULL OR o.account_id IN (SELECT value FROM json_each(?)))
+       WHERE ${FALLS_DUE} AND m.side = ? AND (? IS NULL OR a.currency = ?) ${scope.sql}
        ORDER BY c.name_sort, a.code_sort, o.account_id, m.due_date, o.movement_id`,
+      ...open.params,
       side,
       currency ?? null,
       currency ?? null,
-      accountIds === undefined ? null : 1,
-      JSON.stringify(accountIds ?? [])
+      ...scope.params
     );
     const groups = new Map<
       string,

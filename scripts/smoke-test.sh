@@ -69,7 +69,7 @@ const { createMemoryCashBridge } = require("@handijitcom/domain-party/testing");
 
 if (validateContact({ kind: "customer" }).issues[0].message !== PARTY_TEXTS.errors.nameRequired)
   throw new Error("CJS: the pure entry is broken");
-if (PARTY_SCHEMA_VERSION !== 4 || statementTemplate().key !== "party.statement" || typeof createMemoryCashBridge().record !== "function")
+if (PARTY_SCHEMA_VERSION !== 5 || statementTemplate().key !== "party.statement" || typeof createMemoryCashBridge().record !== "function")
   throw new Error("CJS: the sqlite or testing entry is broken");
 const amount = renderToStaticMarkup(createElement(Amount, { value: -150, currency: "TRY", isSigned: true }));
 if (!amount.includes("hd-party-amount--credit") || typeof ContactCard !== "function")

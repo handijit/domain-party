@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { AccountId, Contact } from "../../lib/index";
-import { isPartyError } from "../../lib/index";
+import { dueDaySql, isPartyError } from "../../lib/index";
 import type { PartyStore } from "../../lib/sqlite";
 import { k, openStore, r, sourceId } from "../support/db";
 
@@ -638,6 +638,103 @@ describe("reading", () => {
       ["TRY", 4_500],
       ["USD", 0],
     ]);
+  });
+
+  test("figures of a past day are of the books as they stood that day", () => {
+    const { store, account, ada } = setup();
+    const { ledger: books } = store;
+    invoice(store, account, 10_000, { date: "2026-03-01" });
+    const wrong = invoice(store, account, 500, { date: "2026-03-05" });
+    const post = (date: string, side: "debit" | "credit", amount: number) =>
+      books.post({
+        accountId: account,
+        date,
+        kind: side === "debit" ? "invoice" : "collection",
+        side,
+        amount: k(amount),
+      });
+    post("2026-05-10", "credit", 4_000);
+    post("2026-06-01", "debit", 700);
+    books.reverse(wrong.id, { date: "2026-06-15" });
+    books.autoAllocate(account);
+
+    const on = (asOf: string) => books.balance(account, { asOf });
+    expect(on("2026-02-28")).toMatchObject({ balance: 0, overdueDebit: 0 });
+    expect(on("2026-03-31")).toMatchObject({
+      balance: 10_500,
+      overdueDebit: 0,
+    });
+    // Everything fell due in 30 days; the payment of May was matched on its own day.
+    expect(on("2026-04-30").overdueDebit).toBe(10_500);
+    expect(on("2026-05-31")).toMatchObject({
+      debit: 10_500,
+      credit: 4_000,
+      balance: 6_500,
+      debitBase: 10_500,
+      overdueDebit: 6_500,
+    });
+    expect(on("2026-06-20").balance).toBe(6_700);
+    for (const day of ["2026-03-04", "2026-05-10", "2026-06-15", "2026-08-01"])
+      expect(on(day).balance).toBe(
+        books.statement({ accountId: account, to: day }).closing
+      );
+    expect(books.contactBalances(ada.id, { asOf: "2026-03-31" })).toEqual([
+      on("2026-03-31"),
+    ]);
+    expect(books.balanceReport({ asOf: "2026-02-28" })).toEqual([]);
+    expect(books.balanceReport({ asOf: "2026-03-31" })).toMatchObject([
+      { balance: 10_500, name: "Ada Ltd." },
+    ]);
+    for (const accountIds of [undefined, [account]])
+      expect(
+        books.aging({
+          asOf: "2026-05-31",
+          ...(accountIds === undefined ? {} : { accountIds }),
+        })
+      ).toMatchObject([{ total: 6_500, notDue: 0 }]);
+    expect(refusal(() => on("2026-02-30"))).toEqual({
+      code: "INVALID",
+      fields: ["asOf"],
+    });
+  });
+
+  test("one account's figures are read by its index, not from every open item", () => {
+    const { store, account, db } = setup();
+    invoice(store, account, 1_000);
+    const plans: string[] = [];
+    const prepare = db.prepare.bind(db);
+    db.prepare = (sql: string) => {
+      if (/open_amount/.test(sql) && sql.trimStart().startsWith("SELECT"))
+        plans.push(
+          ...(
+            prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as { detail: string }[]
+          ).map(({ detail }) => detail)
+        );
+      return prepare(sql);
+    };
+    store.ledger.balance(account);
+    store.ledger.aging({ accountIds: [account] });
+    expect(plans.length).toBeGreaterThan(0);
+    expect(plans.filter((step) => /^SCAN [om]\b/.test(step))).toEqual([]);
+  });
+
+  test("the overdue accounts are found in the indexes, without the wide tables", () => {
+    const { db } = setup();
+    const plan = db
+      .prepare(
+        `EXPLAIN QUERY PLAN SELECT a.id FROM party_account a WHERE COALESCE((
+          SELECT SUM(o.open_amount) FROM party_open_item o
+          JOIN party_movement m ON m.id = o.movement_id AND m.side = 'debit'
+          LEFT JOIN party_item_due d ON d.movement_id = m.id AND d.deleted_at IS NULL
+          WHERE o.account_id = a.id AND ${dueDaySql("terms")} < '2026-12-22'), 0) > 0`
+      )
+      .all() as { detail: string }[];
+    const steps = plan.map(({ detail }) => detail);
+    for (const name of ["o", "m"])
+      expect(
+        steps.find((step) => step.startsWith(`SEARCH ${name} `)),
+        name
+      ).toContain("COVERING INDEX");
   });
 
   test("the balance report filters by currency, kind, status and settled balances", () => {

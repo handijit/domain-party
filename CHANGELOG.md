@@ -6,6 +6,21 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-22
+
+### Changed
+
+- Schema version 5: the open items and the movements' days are read from two indexes. After the computer
+  starts, a notebook of 300,000 movements first listed its overdue accounts in 3-7 s; it takes under 1 s.
+- `ledger.balance`, `contactBalances` and `aging({ accountIds })` read only the accounts asked for; they walked
+  every open item of the file (1 s in the same notebook).
+
+### Fixed
+
+- `balance`, `contactBalances`, `balanceReport` and `aging` with a past `asOf` answered today's totals and
+  open items, only the lateness judged on that day. They answer the books as they stood at its end;
+  an impossible day is refused (`INVALID`, `asOf`).
+
 ## [1.7.3] - 2026-12-22
 
 ### Fixed

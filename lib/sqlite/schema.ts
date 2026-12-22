@@ -381,6 +381,17 @@ ALTER TABLE party_contact_link ADD COLUMN is_primary INTEGER NOT NULL DEFAULT 0
 `;
 
 /**
+ * The fifth step (version 5, 1.8.0): what is open and what is late is read from two indexes alone.
+ * Read from the tables, the first look at a large notebook's overdue accounts after the computer
+ * starts took seconds of disk.
+ */
+const PARTY_SCHEMA_STEP_5_SQL = `
+CREATE INDEX party_movement_late_idx ON party_movement (id, side, due_date, kind);
+CREATE INDEX party_open_item_open_idx ON party_open_item (account_id, movement_id, open_amount);
+DROP INDEX party_open_item_account_idx;
+`;
+
+/**
  * Every step, in order: step `n` takes the tables from version `n - 1` to `n`. An engine's
  * migration chain names these (or `PARTY_MODULE`), never one version's SQL alone, so that it
  * keeps up when a version is added.
@@ -390,6 +401,7 @@ const PARTY_SCHEMA_STEPS: readonly ModuleStep[] = Object.freeze([
   PARTY_SCHEMA_STEP_2_SQL,
   PARTY_SCHEMA_STEP_3_SQL,
   PARTY_SCHEMA_STEP_4_SQL,
+  PARTY_SCHEMA_STEP_5_SQL,
 ]);
 
 /** The version this package's store expects. */

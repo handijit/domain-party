@@ -492,7 +492,7 @@ type StatementQuery = {
 };
 /** What `ledger.aging` takes. */
 type AgingQuery = {
-  /** Default today. */
+  /** Default today; a past day answers what was open at its end. */
   asOf?: string;
   /** `debit` (default): receivables; `credit`: payables. */
   side?: MovementSide;
@@ -530,6 +530,7 @@ type BalanceReportRow = Balance & {
 };
 /** What `ledger.balanceReport` takes. */
 type BalanceReportQuery = {
+  /** Default today; a past day answers the balances at its end. */
   asOf?: string;
   /** Default every currency. */
   currency?: string;
@@ -579,6 +580,10 @@ type LedgerService = {
   get: (movementId: MovementId) => Movement | null;
   /** The account, for its currency and terms. */
   account: (accountId: AccountId) => Account | null;
+  /**
+   * An account's totals and what is past due; with a past `asOf`, as they stood at the end of that
+   * day (the closing of `statement({ to: asOf })`).
+   */
   balance: (
     accountId: AccountId,
     options?: {
