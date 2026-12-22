@@ -6,6 +6,15 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-22
+
+### Added
+
+- `auditPartyMerge` (`/testing`): proves over a program's own file that a merge of two cards moves
+  every column that names one, columns under a unique index with both cards having the row; it names
+  each column left behind. `findPartyReferences` finds a merged id in real rows, inside JSON and keys
+  too.
+
 ## [1.6.0] - 2026-12-22
 
 ### Added

@@ -35,7 +35,7 @@ mappings and React screens on
 - **Four entries by environment**: `@handijitcom/domain-party` (pure rules, texts, refusals,
   import fields, export tables), `/sqlite` (tables, migration, the store over the host's data
   context; no Node import of its own), `/react` (list, card, editor, ledger table, statement) and
-  `/testing` (an in-memory cash bridge).
+  `/testing` (an in-memory cash bridge, the merge audit).
 - **No network**: a taxpayer lookup or an exchange rate comes from the host and is recorded here.
 - **Tested**: 351 tests, 100 % statements, branches, functions and lines, on real in-memory
   SQLite; every screen scanned by axe in both themes; the packed tarball installed and run as ES
@@ -388,6 +388,31 @@ createPartyStore(data, {
 `accounts.restore` brings a removed account back with its members; `contacts.undoInsert` and
 `accounts.undoInsert` take back one just added, its devir reversed.
 
+### Proving that a merge moves everything
+
+A module the program forgets to call leaves its rows on the card that went. `auditPartyMerge`
+(`/testing`) reads the program's own file: every foreign key to a card, every `<role>_type` +
+`<role>_id` pair and every column named after a contact or an account. For each it writes a row on the
+card that goes, runs the program's own merge, looks for the old id and undoes it all; under a unique
+index it tries once more with both cards having the row. A module or a column added later is audited
+without a change to the test.
+
+```ts
+const { problems } = auditPartyMerge({
+  data,
+  party,
+  exempt: { "stock_movement.source_id": "the document that moved the stock" },
+});
+expect(problems).toEqual([]);
+```
+
+`bonds` says which record an untyped column names where its name does not; a name in `bonds` or
+`exempt` that the file no longer has is a problem too. `newCard` opens a card as the program does and
+answers its ids by record type (`{ "party.contact": …, "party.account": …, "salon.client": … }`):
+columns naming the program's own card are audited with it. An id inside JSON or a key's text does not
+show in a schema: after a merge of real cards, `findPartyReferences(db, id)` names every
+`table.column` whose live rows still hold it.
+
 ## API reference
 
 ### Pure entry (`@handijitcom/domain-party`)
@@ -480,6 +505,10 @@ it. `statementTemplate(texts?)` takes its headings from the texts.
 
 `createMemoryCashBridge({ ledger?, failWith? })`: a cash module in memory for a program's tests of
 `collect`, `pay` and a reversal through the cash side.
+
+`auditPartyMerge({ data, party, newCard?, bonds?, exempt? })` answers `{ checked, problems }`, and
+`findPartyReferences(db, id)` the columns that still hold a merged id
+([Proving that a merge moves everything](#proving-that-a-merge-moves-everything)).
 
 ## Tables
 

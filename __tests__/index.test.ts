@@ -120,7 +120,11 @@ const REACT_EXPORTS = [
   "usePartyTexts",
 ];
 
-const TESTING_EXPORTS = ["createMemoryCashBridge"];
+const TESTING_EXPORTS = [
+  "auditPartyMerge",
+  "createMemoryCashBridge",
+  "findPartyReferences",
+];
 
 describe("the public surface", () => {
   test.each([
