@@ -6,6 +6,14 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.12.1] - 2026-12-23
+
+### Fixed
+
+- `contactFields` says what each amount is in (`currency` of `@handijitcom/engine-kit` 2.21): with
+  `byCurrency` the column's code, with `currency` the card's own choice. `@handijitcom/app-kit` 8.12 then
+  writes "USD" beside a dollar balance, where "TL" stood.
+
 ## [1.12.0] - 2026-12-22
 
 ### Added

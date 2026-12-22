@@ -90,6 +90,8 @@ const contactFields = ({
 }: ContactFieldsOptions): FieldMap => {
   const { labels, helps } = texts.fields;
   const first = currencies[0] as string;
+  /** What an amount is in: the account's own choice, or the one it is kept in. */
+  const unitOf = (code: string) => (currency ? { field: "currency" } : code);
   const fields: Record<string, FieldDef> = {};
   /** An amount field per currency the record tells apart. */
   const money = (
@@ -107,6 +109,7 @@ const contactFields = ({
               })
             : labels[field],
         scale: digitsOf(code) === 2 ? "kurus" : "qty4",
+        currency: unitOf(code),
         ...more,
       } as FieldDef;
   };
@@ -212,6 +215,7 @@ const contactFields = ({
       kind: "number",
       label: labels.credit_limit,
       scale: digitsOf(first) === 2 ? "kurus" : "qty4",
+      currency: unitOf(first),
       min: 0,
     };
     if (terms === "days")

@@ -201,4 +201,38 @@ describe("an amount field of a currency", () => {
     expect(fromContactAmount(12_501, "HAS-G")).toBeNull();
     expect(toContactAmount(1_250, "TRY")).toBe(1_250);
   });
+
+  // Guard: a dollar balance was drawn with "TL" beside it.
+  test("should say what each amount is in", () => {
+    const unitsOf = (options: object) =>
+      Object.fromEntries(
+        Object.entries(
+          contactFields({
+            kinds: [{ value: "customer", label: "Müşteri" }],
+            terms: "days",
+            ...options,
+          })
+        ).flatMap(([name, field]) =>
+          field.kind === "number" && /balance|credit/.test(name)
+            ? [[name, field.currency]]
+            : []
+        )
+      );
+    expect(
+      unitsOf({ byCurrency: true, currencies: ["TRY", "USD", "HAS-G"] })
+    ).toMatchObject({
+      balance: "TRY",
+      balance_usd: "USD",
+      opening_balance_usd: "USD",
+      balance_has_g: "HAS-G",
+      credit_limit: "TRY",
+    });
+    expect(
+      unitsOf({ currency: true, currencies: ["TRY", "USD"] })
+    ).toMatchObject({
+      balance: { field: "currency" },
+      opening_balance: { field: "currency" },
+      credit_limit: { field: "currency" },
+    });
+  });
 });
