@@ -133,6 +133,15 @@ describe("auditPartyMerge", () => {
     });
   });
 
+  test("tries a table whose rows SQLite numbers", () => {
+    const w = shop(
+      "CREATE TABLE shop_log (id INTEGER PRIMARY KEY, contact_id TEXT NOT NULL)"
+    );
+    expect(problemsOf(w)).toEqual([
+      "shop_log.contact_id (party.contact): still names the card that went.",
+    ]);
+  });
+
   test("finds nothing once everything moves, twins under a unique index too", () => {
     const hooks = moving();
     const { bind, ...options } = hooks;

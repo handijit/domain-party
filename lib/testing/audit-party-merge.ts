@@ -178,7 +178,11 @@ const auditPartyMerge = ({
     id: string,
     values: ReadonlyMap<string, SqlValue>
   ): boolean => {
-    const row = new Map(values).set(bond.column.name, id).set("id", newId());
+    const row = new Map(values).set(bond.column.name, id);
+    // A row numbered by SQLite takes its next number.
+    const key = bond.table.columns.find((column) => column.name === "id");
+    if (key?.type === "INTEGER") row.delete("id");
+    else row.set("id", newId());
     if (bond.typeColumn !== null) row.set(bond.typeColumn, bond.type);
     const names = bond.table.columns
       .map((column) => column.name)

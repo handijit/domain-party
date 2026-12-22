@@ -6,6 +6,13 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-22
+
+### Fixed
+
+- `auditPartyMerge` stopped with "datatype mismatch" on a table whose `id` is an `INTEGER PRIMARY KEY`
+  (print's jobs); such a row now takes its own number.
+
 ## [1.7.0] - 2026-12-22
 
 ### Added
