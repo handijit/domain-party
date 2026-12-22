@@ -113,7 +113,7 @@ describe("the statement document", () => {
     });
     expect(data.party.name).toBe("Ada Gıda Ltd. Şti. USD\nAda Gıda Ltd. Şti.");
     expect(data.document.subtitle).toBe(usd.code);
-    expect(data.currencyNote).toBe("Tüm hareketler TRY karşılığıyla");
+    expect(data.currencyNote).toBe("Tüm hareketler TL karşılığıyla");
     const { html } = render(data);
     expect(html).toContain("01.12.2026 – 31.12.2026");
     expect(html).toContain("Bu dönemde hareket yok.");

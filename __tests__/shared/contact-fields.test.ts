@@ -140,7 +140,7 @@ describe("contactFields", () => {
       ])
     );
     expect(all.fields["balance_has_g"]).toMatchObject({
-      label: "Borç (HAS-G)",
+      label: "Borç (g has)",
       scale: "qty4",
     });
     const bare = define({ invoice: false, opening: "none", terms: "days" });

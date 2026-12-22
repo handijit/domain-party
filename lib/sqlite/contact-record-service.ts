@@ -39,7 +39,7 @@ import type {
   DueRule,
   PartyTextOverrides,
 } from "@handijitcom/domain-party";
-import { minorUnitOf } from "@handijitcom/tr-codes";
+import { currencyLabelOf, minorUnitOf } from "@handijitcom/tr-codes";
 
 import {
   booleanClause,
@@ -858,7 +858,9 @@ const contactRecordService = (
     reason: "amountTooFine" | "openingRateMissing",
     currency: string
   ): PartyError => {
-    const { message } = partyError(texts, reason, { currency });
+    const { message } = partyError(texts, reason, {
+      currency: currencyLabelOf(currency),
+    });
     return invalidFields([{ field: name, message }]);
   };
 

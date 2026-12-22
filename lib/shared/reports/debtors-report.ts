@@ -4,6 +4,7 @@ import type {
   ReportDefinition,
   ReportFilter,
 } from "@handijitcom/report";
+import { currencyLabelOf } from "@handijitcom/tr-codes";
 
 import type { DueBasis } from "../../types/ledger";
 import { DEFAULT_AGING_BUCKETS, isValidAgingBuckets } from "../ledger/aging";
@@ -100,7 +101,10 @@ const debtorsReport = ({
             label: labels.currency,
             type: "choice" as const,
             column: "currency",
-            options: currencies.map((value) => ({ value, label: value })),
+            options: currencies.map((value) => ({
+              value,
+              label: currencyLabelOf(value),
+            })),
           },
         ]),
   ];
@@ -127,7 +131,10 @@ const debtorsReport = ({
             .join(",\n          ")}
         FROM open_debt GROUP BY account_id)
       SELECT a.id AS account_id, a.contact_id, a.code, c.name, c.name_sort, c.search,
-        ${phoneSql("c.phone_e164")} AS phone, a.currency, b.debit - b.credit AS balance,
+        ${phoneSql("c.phone_e164")} AS phone, a.currency,
+        CASE a.currency ${currencies
+          .map((code) => `WHEN '${code}' THEN '${currencyLabelOf(code)}'`)
+          .join(" ")} END AS currency_label, b.debit - b.credit AS balance,
         aged.not_due, ${buckets.map(({ key }) => `aged.${key}`).join(", ")},
         aged.unapplied, aged.oldest, aged.due, aged.overdue_days
       FROM party_balance b
@@ -169,7 +176,7 @@ const debtorsReport = ({
         ? []
         : [
             {
-              key: "currency",
+              key: "currency_label",
               label: labels.currency,
               kind: "text" as const,
               width: 10,
@@ -195,7 +202,12 @@ const debtorsReport = ({
         sort: true,
       },
     ],
-    fields: ["contact_id", "name_sort", "search"],
+    fields: [
+      "contact_id",
+      "name_sort",
+      "search",
+      ...(isSingle ? [] : ["currency"]),
+    ],
     filters,
     sort: { key: "balance", direction: "desc" },
   };

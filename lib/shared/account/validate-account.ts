@@ -1,5 +1,5 @@
 import { fillText } from "@handijitcom/app-kit";
-import { isCurrencyCode } from "@handijitcom/tr-codes";
+import { currencyLabelOf, isCurrencyCode } from "@handijitcom/tr-codes";
 
 import type {
   Account,
@@ -84,7 +84,7 @@ const validateAccount = (
       ? givenName
       : currency === "TRY"
         ? contact.name
-        : `${contact.name} ${currency}`;
+        : `${contact.name} ${currencyLabelOf(currency)}`;
   tooLong("name", name);
   const creditLimit =
     input.creditLimit === undefined

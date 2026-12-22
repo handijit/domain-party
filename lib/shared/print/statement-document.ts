@@ -1,6 +1,7 @@
 import { fillText } from "@handijitcom/app-kit";
 import type { TemplateDefinition } from "@handijitcom/doc-template";
 import type { DocumentCompany } from "@handijitcom/document-theme";
+import { currencyLabelOf } from "@handijitcom/tr-codes";
 
 import type { Account, Contact } from "../../types/contact";
 import type { Statement } from "../../types/ledger";
@@ -109,8 +110,10 @@ const statementDocumentData = ({
     },
     currency: statement.currency,
     currencyNote: statement.inBase
-      ? fillText(labels.inBase, { currency: statement.currency })
-      : statement.currency,
+      ? fillText(labels.inBase, {
+          currency: currencyLabelOf(statement.currency),
+        })
+      : currencyLabelOf(statement.currency),
     inBase: statement.inBase,
     from: statement.from,
     to: statement.to,

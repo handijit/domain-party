@@ -152,6 +152,9 @@ describe("the debtors report", () => {
         ({ values }) => values["currency"]
       )
     ).toEqual(["USD"]);
+    expect(both.rows.map(({ values }) => values["currency_label"])).toEqual(
+      expect.arrayContaining(["TL", "USD"])
+    );
   });
 
   test("the program's own id, group, permission and aging columns", () => {

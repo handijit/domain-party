@@ -6,6 +6,7 @@ import type {
 } from "@handijitcom/engine-kit";
 
 import { fillText } from "@handijitcom/app-kit";
+import { currencyLabelOf } from "@handijitcom/tr-codes";
 
 import { TAX_PROFILES } from "../contact/person-fields";
 import { PARTY_TEXTS, type PartyTexts } from "../texts/party.texts";
@@ -102,7 +103,7 @@ const contactFields = ({
           byCurrency && currencies.length > 1
             ? fillText(texts.fields.inCurrency, {
                 label: labels[field],
-                currency: code,
+                currency: currencyLabelOf(code),
               })
             : labels[field],
         scale: digitsOf(code) === 2 ? "kurus" : "qty4",
@@ -201,7 +202,10 @@ const contactFields = ({
       kind: "choice",
       label: labels.currency,
       default: first,
-      options: currencies.map((value) => ({ value, label: value })),
+      options: currencies.map((value) => ({
+        value,
+        label: currencyLabelOf(value),
+      })),
     };
   if (terms !== undefined) {
     fields.credit_limit = {

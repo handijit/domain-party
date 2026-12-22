@@ -64,7 +64,7 @@ import type {
   Statement,
   StatementQuery,
 } from "@handijitcom/domain-party";
-import { minorUnitOf } from "@handijitcom/tr-codes";
+import { currencyLabelOf, minorUnitOf } from "@handijitcom/tr-codes";
 
 import { baseAmountOf, baseShareOf, isBaseOf } from "./base-amount";
 import { invalid } from "./account-store";
@@ -300,7 +300,9 @@ const createLedgerStore = (
     if (foreign && input.rate === undefined)
       issues.push({
         field: "rate",
-        message: fillText(errors.rateRequired, { currency: account.currency }),
+        message: fillText(errors.rateRequired, {
+          currency: currencyLabelOf(account.currency),
+        }),
       });
     else if (
       foreign &&

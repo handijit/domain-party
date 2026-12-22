@@ -6,6 +6,13 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.10.3] - 2026-12-22
+
+### Fixed
+
+- A currency is written as people read it ("TL", "g has") in the labels, sentences, statements and the debtors
+  report; the code itself was shown. Requires `@handijitcom/tr-codes` ^1.4.0 (`currencyLabelOf`).
+
 ## [1.10.2] - 2026-12-22
 
 ### Fixed

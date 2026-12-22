@@ -5,7 +5,7 @@ import {
   parseKurus,
 } from "@handijitcom/app-kit";
 import type { Kurus, Pct2 } from "@handijitcom/decimal";
-import { isCurrencyCode } from "@handijitcom/tr-codes";
+import { currencyLabelOf, isCurrencyCode } from "@handijitcom/tr-codes";
 import {
   CONTACT_FIELD_LIMITS,
   CONTACT_KINDS,
@@ -329,7 +329,7 @@ const ContactForm = ({
             <Input
               {...props}
               inputMode="decimal"
-              suffix={currency}
+              suffix={currencyLabelOf(currency)}
               value={creditText}
               onChange={(event) => {
                 setCreditText(event.target.value);
