@@ -6,6 +6,13 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.7.2] - 2026-12-22
+
+### Fixed
+
+- A list's search found nobody by a phone typed whole or in part (`0532 555 44 33`, `0532 555`): only
+  its last four digits, or the number as it is stored, found the card.
+
 ## [1.7.1] - 2026-12-22
 
 ### Fixed

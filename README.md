@@ -324,7 +324,8 @@ serviceRecordOps(CUSTOMER, customers, { track, transaction, batches });
   Filters: `kind`, `status`, `lifecycle`, `source`, `parent`, `group`, `role`, `tag`, `currency`,
   `debtor`, `overdue`, `over-limit`, `last-movement` and the extension's. Sorts: `name`, `code`,
   `city`, `phone`, the balance and overdue columns, `last_movement` and the extension's. The
-  search also finds a phone by its last four digits.
+  search also finds a phone by its last four digits, or as it is typed, whole or in part
+  (`0532 555 44 33`, `0532 555`).
 - **`undoInsert`** (an import's undo) reverses the devir and removes the card; with any other
   movement since, it refuses (`BLOCKED`).
 - `contactPersonRecordService` and `tagRecordService` do the same for a card's people and the tags.

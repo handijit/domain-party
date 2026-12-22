@@ -380,6 +380,23 @@ describe("the list", () => {
     expect(names({ search: "ece 5678" })).toEqual([]);
   });
 
+  test("finds by a phone as it is typed, whole or in part", () => {
+    const { names } = shop();
+    for (const search of [
+      "0533 111 56 78",
+      "05331115678",
+      "533 111 56 78",
+      "+90 (533) 111 56 78",
+      "0090 533 1115678",
+      "0533 111 5",
+      "1115678",
+    ])
+      expect(names({ search })).toEqual(["Ali Kaya"]);
+    // A short number is a code, not a piece of a phone; a phone nobody has finds nobody.
+    expect(names({ search: "05331" })).toEqual([]);
+    expect(names({ search: "0533 999 99 99" })).toEqual([]);
+  });
+
   test("filters by each of the card's own filters", () => {
     const { names, group, tag, parent } = shop();
     const by = (filters: Values) => names({ filters: filters as never });
