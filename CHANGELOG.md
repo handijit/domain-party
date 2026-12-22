@@ -6,6 +6,13 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.10.2] - 2026-12-22
+
+### Fixed
+
+- A debt posted to an account with thousands of open debts no longer reads all of them when the account has
+  no open credit to close them with; posting many debts to one account took time by their square.
+
 ## [1.10.1] - 2026-12-22
 
 ### Changed

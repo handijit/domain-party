@@ -220,11 +220,15 @@ const createDebtLedger = (
    * date, then age): a payment closes the oldest debt, an advance the debt posted after it.
    */
   const settleAccount = (accountId: string): Allocation[] => {
+    // Without an open credit there is nothing to close: a debt posted to an account of thousands of
+    // open ones does not read them all.
+    const credits = openByAge(accountId, "credit");
+    if (credits.length === 0) return [];
     const debits = openByAge(accountId, "debit");
     const left = debits.map((debit) => debit.openAmount as number);
     const made: Allocation[] = [];
     let index = 0;
-    for (const credit of openByAge(accountId, "credit")) {
+    for (const credit of credits) {
       let open: number = credit.openAmount;
       while (open > 0 && index < debits.length) {
         const take = Math.min(open, left[index] as number);
