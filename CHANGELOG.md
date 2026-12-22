@@ -6,6 +6,13 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.8.1] - 2026-12-22
+
+### Changed
+
+- `ledger.debtors` reads the open debits of the accounts on the page alone, unless its order or `overdueOnly`
+  asks for every account's day due: the first page of a large notebook no longer walks every open item.
+
 ## [1.8.0] - 2026-12-22
 
 ### Changed

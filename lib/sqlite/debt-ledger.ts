@@ -87,12 +87,20 @@ type OpenRow = MovementRow & {
   due_version: number | null;
 };
 
-/** Each account's oldest open debit and earliest day due. */
-const openDebitsSql = (dueBy: DueBasis): string => `SELECT o.account_id,
-    MIN(m.date) AS oldest, MIN(${dueDaySql(dueBy)}) AS due
+/**
+ * Each account's open debits put together (`columns`). The day due is read from an index alone;
+ * the oldest day is read from the movements themselves, so it is asked of few accounts.
+ */
+const openDebitsSql = (
+  columns: string,
+  where = ""
+): string => `SELECT o.account_id, ${columns}
   FROM party_open_item o JOIN party_movement m ON m.id = o.movement_id
   LEFT JOIN party_item_due d ON d.movement_id = m.id AND d.deleted_at IS NULL
-  WHERE m.side = 'debit' GROUP BY o.account_id`;
+  WHERE m.side = 'debit'${where} GROUP BY o.account_id`;
+const OLDEST = "MIN(m.date) AS oldest";
+const earliestDue = (dueBy: DueBasis): string =>
+  `MIN(${dueDaySql(dueBy)}) AS due`;
 
 const DEBTOR_ORDER: Readonly<
   Record<
@@ -634,7 +642,7 @@ const createDebtLedger = (
       late: number;
       late_amount: number;
     }>(
-      `WITH od AS (${openDebitsSql(dueBy)}),
+      `WITH od AS (${openDebitsSql(earliestDue(dueBy))}),
        owed AS (SELECT b.debit - b.credit AS balance, COALESCE(od.due < ?, 0) AS late
          FROM party_balance b
          JOIN party_account a ON a.id = b.account_id AND a.deleted_at IS NULL
@@ -696,6 +704,13 @@ const createDebtLedger = (
       where.push("(' ' || c.search) LIKE ?");
       params.push(`% ${word}%`);
     }
+    // What the order or the filter reads of every account's open debits; the rest is read of the
+    // page's accounts alone.
+    const isByDay = overdueOnly || sort === "due" || sort === "overdue";
+    const early = [
+      ...(isByDay ? [earliestDue(dueBy)] : []),
+      ...(sort === "oldest" ? [OLDEST] : []),
+    ].join(", ");
     const rows = all<{
       id: string;
       contact_id: string;
@@ -703,16 +718,14 @@ const createDebtLedger = (
       code: string;
       currency: string;
       balance: number;
-      oldest: string | null;
-      due: string | null;
       total: number;
     }>(
-      `WITH od AS (${openDebitsSql(dueBy)})
+      `${early === "" ? "" : `WITH od AS (${openDebitsSql(early)})`}
        SELECT a.id, a.contact_id, c.name, a.code, a.currency, b.debit - b.credit AS balance,
-         od.oldest, od.due, COUNT(*) OVER () AS total
+         COUNT(*) OVER () AS total
        FROM party_balance b JOIN party_account a ON a.id = b.account_id
        JOIN party_contact c ON c.id = a.contact_id
-       LEFT JOIN od ON od.account_id = a.id
+       ${early === "" ? "" : "LEFT JOIN od ON od.account_id = a.id"}
        WHERE ${where.join(" AND ")}
        ORDER BY ${order(dir.toUpperCase(), dir === "desc" ? "ASC" : "DESC")}
        LIMIT ? OFFSET ?`,
@@ -720,19 +733,33 @@ const createDebtLedger = (
       clamp(limit, 200, 2000),
       offsetOf(offset)
     );
+    type Open = { account_id: string; oldest: string; due: string | null };
+    const open = new Map(
+      all<Open>(
+        openDebitsSql(
+          `${OLDEST}, ${earliestDue(dueBy)}`,
+          ` AND o.account_id IN (${rows.map(() => "?").join(", ")})`
+        ),
+        ...rows.map(({ id }) => id)
+      ).map((row) => [row.account_id, row])
+    );
     return {
       total: rows[0]?.total ?? 0,
-      rows: rows.map((row) => ({
-        accountId: row.id as AccountId,
-        contactId: row.contact_id as DebtorRow["contactId"],
-        name: row.name,
-        code: row.code,
-        currency: row.currency,
-        balance: row.balance as Kurus,
-        oldestOpenDate: row.oldest,
-        dueDate: row.due,
-        overdueDays: overdueDaysOf(row.due, day),
-      })),
+      rows: rows.map((row) => {
+        // Who owes has an open debit: the open items add up to the balance.
+        const { oldest, due } = open.get(row.id) as Open;
+        return {
+          accountId: row.id as AccountId,
+          contactId: row.contact_id as DebtorRow["contactId"],
+          name: row.name,
+          code: row.code,
+          currency: row.currency,
+          balance: row.balance as Kurus,
+          oldestOpenDate: oldest,
+          dueDate: due,
+          overdueDays: overdueDaysOf(due, day),
+        };
+      }),
     };
   };
 
