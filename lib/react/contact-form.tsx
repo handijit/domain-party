@@ -471,7 +471,11 @@ const ContactForm = ({
 
       <div className="hd-party-form__actions">
         {onCancel === undefined ? null : (
-          <Button variant={UIVariant.SECONDARY} onClick={onCancel}>
+          <Button
+            type="button"
+            variant={UIVariant.SECONDARY}
+            onClick={onCancel}
+          >
             {ui.cancel}
           </Button>
         )}

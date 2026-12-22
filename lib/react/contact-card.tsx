@@ -153,7 +153,7 @@ const ContactCard = ({
     onClick: (() => void) | undefined
   ): ReactNode =>
     onClick === undefined ? null : (
-      <Button variant={UIVariant.SECONDARY} onClick={onClick}>
+      <Button type="button" variant={UIVariant.SECONDARY} onClick={onClick}>
         {label}
       </Button>
     );
@@ -261,6 +261,7 @@ const ContactCard = ({
               ) : null}
               {onEditPerson === undefined ? null : (
                 <Button
+                  type="button"
                   variant={UIVariant.GHOST}
                   onClick={() => onEditPerson(person.id)}
                 >
@@ -320,6 +321,7 @@ const ContactCard = ({
               ) : null}
               {onEditAddress === undefined ? null : (
                 <Button
+                  type="button"
                   variant={UIVariant.GHOST}
                   onClick={() => onEditAddress(address.id)}
                 >
@@ -351,6 +353,7 @@ const ContactCard = ({
               {link.note === "" ? null : <span>{link.note}</span>}
               {onEditLink === undefined ? null : (
                 <Button
+                  type="button"
                   variant={UIVariant.GHOST}
                   onClick={() => onEditLink(link.id)}
                 >
