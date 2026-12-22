@@ -6,6 +6,12 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.7.3] - 2026-12-22
+
+### Fixed
+
+- `debtorsReport` wrote the phone as it is stored (`+905329001234`); it reads `0532 900 12 34`.
+
 ## [1.7.2] - 2026-12-22
 
 ### Fixed

@@ -68,7 +68,7 @@ describe("the debtors report", () => {
     expect(rows.map(({ values }) => values)).toMatchObject([
       {
         name: "Ece Yılmaz",
-        phone: "+905329001234",
+        phone: "0532 900 12 34",
         balance: 35_000,
         not_due: 5_000,
         late_1: 0,
