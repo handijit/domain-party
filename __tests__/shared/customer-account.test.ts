@@ -213,6 +213,39 @@ describe("the account line of a document", () => {
     });
   });
 
+  // Guard: the receipt of a deposit called what was just paid an older credit, and paid nothing.
+  test("its own payment is said as paid before the document is on the account", () => {
+    const { rows } = statement;
+    const [debt, deposit] = [rows[0], rows.find(({ credit }) => credit > 0)];
+    const account = {
+      currency: "TRY",
+      closing: k(-50_000),
+      rows: [
+        { ...debt, documentId: "old", debit: k(50_000), credit: k(0) },
+        { ...deposit, documentId: "kapora", debit: k(0), credit: k(100_000) },
+      ] as typeof rows,
+    } as const;
+    const isOwnPayment = ({ documentId }: { documentId: string }) =>
+      documentId === "kapora";
+    expect(
+      accountLine(account, {
+        document: k(0),
+        isOwnPayment,
+        heldOf: ({ credit }) => credit,
+      })
+    ).toMatchObject({
+      previous: "500,00 TL borçlu",
+      paid: "1.000,00 TL",
+      credit: { previous: null, total: "500,00 TL" },
+      amounts: { document: 0, total: -50_000 },
+    });
+    // Another document's line still leaves that deposit out.
+    expect(
+      accountLine(account, { document: k(0), heldOf: ({ credit }) => credit })
+        .amounts
+    ).toMatchObject({ previous: 50_000, paid: 0, total: 50_000 });
+  });
+
   test("a document not on the account is in the balance now", () => {
     expect(accountLine(statement, { document: k(3_000) })).toMatchObject({
       previous: "200,00 TL borçlu",

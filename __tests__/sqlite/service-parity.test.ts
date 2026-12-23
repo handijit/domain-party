@@ -244,6 +244,14 @@ describe("the work order engine's customer account", () => {
         });
         const was = old.accountLine(accountId, 12_500, own);
         const { credit } = line;
+        const isPosted = whole.rows.some(
+          ({ debit, documentId }) => debit > 0 && own.includes(documentId)
+        );
+        // Not on the account yet, its own deposits are said as paid: the engine called them credit.
+        if (!isPosted && line.paid !== null) {
+          expect(line.total).toBe(was.total);
+          continue;
+        }
         expect(line).toEqual({ ...was, amounts: line.amounts, credit });
         if (credit.previous === null && credit.total === null)
           expect(

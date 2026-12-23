@@ -6,6 +6,13 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.14.1] - 2026-12-23
+
+### Fixed
+
+- `accountLine` says a document's own payments as paid also while the document is not on the account yet (a
+  deposit's receipt); they were called an older credit there.
+
 ## [1.14.0] - 2026-12-23
 
 ### Added

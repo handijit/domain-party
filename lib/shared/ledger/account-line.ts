@@ -81,13 +81,15 @@ const accountLine = (
   const isOwn = (row: CustomerStatementRow): boolean =>
     own.includes(row.documentId);
   const first = rows.findIndex((row) => isOwn(row) && row.debit > 0);
-  let previous: number =
-    closing +
-    rows.reduce((held, row) => held + heldOf(row), 0) -
-    document +
-    paidNow;
+  let previous: number = closing - document + paidNow;
   let paid: number = paidNow;
-  if (first !== -1) {
+  if (first === -1) {
+    for (const row of rows)
+      if (isOwnPayment(row)) {
+        paid += row.credit;
+        previous += row.credit;
+      } else previous += heldOf(row);
+  } else {
     const start = rows[first] as CustomerStatementRow;
     previous = start.balance - start.debit + start.credit;
     rows.forEach((row, index) => {
