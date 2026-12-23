@@ -6,6 +6,13 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.14.2] - 2026-12-23
+
+### Fixed
+
+- Card and person lists find a phone typed beside a name ("Ali 0532 555 12 34", "Ali 0532"), and a phone
+  by its beginning after a 0 ("0532"). They found it only when nothing else was typed.
+
 ## [1.14.1] - 2026-12-23
 
 ### Fixed

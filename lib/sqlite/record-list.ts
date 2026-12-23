@@ -47,49 +47,59 @@ const rangeClause = (expression: string, value: unknown): Clause | null => {
 /** The fewest digits read as a piece of a phone; a shorter number is a code or a file's number. */
 const PHONE_PIECE = 6;
 
-/** A search typed as a phone ("0532 555 44 33", "0532 555"): its national digits, else null. */
-const phonePiece = (search: string): string | null => {
-  if (!/^[\d\s()+-]+$/.test(search)) return null;
-  const digits = search
-    .replace(/\D/g, "")
-    .replace(/^(?:00)?90(?=\d{10}$)|^0/, "");
-  return digits.length < PHONE_PIECE ? null : digits;
+/**
+ * What finds the phone (E.164) these typed digits may be: a piece of it ("0532 555 44 33", "555 44
+ * 33"), its beginning after a 0 ("0532") or its last four digits. A LIKE pattern, else null.
+ */
+const phonePattern = (typed: string): string | null => {
+  const national = typed.replace(/^(?:00)?90(?=\d{10}$)|^0/, "");
+  if (national.length >= PHONE_PIECE) return `%${national}%`;
+  if (national !== typed && national.length >= 3) return `+90${national}%`;
+  return typed.length === 4 ? `%${typed}` : null;
+};
+
+/** The search's folded words, numbers typed after each other in one group: one phone, perhaps. */
+const wordRuns = (search: string): readonly (readonly string[])[] => {
+  const runs: string[][] = [];
+  let isNumber = false;
+  for (const word of searchWords(search, MAX_WORDS)) {
+    const wasNumber = isNumber;
+    isNumber = /^\d+$/.test(word);
+    if (isNumber && wasNumber) runs.at(-1)?.push(word);
+    else runs.push([word]);
+  }
+  return runs;
 };
 
 /**
  * A list's search (data contract §8.1): each folded word starts a word of one of the search
- * columns. A word of four digits also finds the phone it ends (`phone`, an E.164 column), and a
- * phone typed whole or in part, with its spaces and its 0, finds the phones that hold it.
+ * columns. Numbers typed after each other, alone or beside a name, also find the phone they are
+ * (`phone`, an E.164 column): whole or in part, with its spaces and its 0, or its last four digits.
  */
 const searchClauses = (
   search: string,
   columns: readonly string[],
   phone?: string
-): Clause[] => {
-  const words = searchWords(search, MAX_WORDS).map((word): Clause => {
+): Clause[] =>
+  wordRuns(search).map((words): Clause => {
     // Folded words hold only letters and digits: none reads as a LIKE pattern.
-    const isPhoneEnd = phone !== undefined && /^\d{4}$/.test(word);
+    const inColumns = columns
+      .map((column) => `(' ' || ${column}) LIKE ?`)
+      .join(" OR ");
+    const typed = words.join("");
+    const pattern =
+      phone === undefined || !/^\d+$/.test(typed) ? null : phonePattern(typed);
     return {
       sql: [
-        ...columns.map((column) => `(' ' || ${column}) LIKE ?`),
-        ...(isPhoneEnd ? [`${phone} LIKE ?`] : []),
+        `(${words.map(() => `(${inColumns})`).join(" AND ")})`,
+        ...(pattern === null ? [] : [`${String(phone)} LIKE ?`]),
       ].join(" OR "),
       params: [
-        ...columns.map(() => `% ${word}%`),
-        ...(isPhoneEnd ? [`%${word}`] : []),
+        ...words.flatMap((word) => columns.map(() => `% ${word}%`)),
+        ...(pattern === null ? [] : [pattern]),
       ],
     };
   });
-  const piece = phone === undefined ? null : phonePiece(search);
-  return piece === null
-    ? words
-    : [
-        {
-          sql: `(${words.map(({ sql }) => `(${sql})`).join(" AND ")}) OR ${String(phone)} LIKE ?`,
-          params: [...words.flatMap(({ params }) => params), `%${piece}%`],
-        },
-      ];
-};
 
 /** What `readPage` takes. */
 type PageQuery = {

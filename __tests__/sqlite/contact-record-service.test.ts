@@ -469,10 +469,18 @@ describe("the list", () => {
       "0090 533 1115678",
       "0533 111 5",
       "1115678",
+      "0533",
+      "05331",
+      "Ali 0533",
+      "Ali 05331115678",
+      "ali 0533 111 56 78",
+      "0533 111 56 78 kaya",
+      "Kaya 5678",
     ])
       expect(names({ search })).toEqual(["Ali Kaya"]);
     // A short number is a code, not a piece of a phone; a phone nobody has finds nobody.
-    expect(names({ search: "05331" })).toEqual([]);
+    expect(names({ search: "11156" })).toEqual([]);
+    expect(names({ search: "Ece 0533 111 56 78" })).toEqual([]);
     expect(names({ search: "0533 999 99 99" })).toEqual([]);
   });
 
