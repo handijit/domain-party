@@ -6,6 +6,13 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.14.3] - 2026-12-23
+
+### Fixed
+
+- `ledger.debtors`, `contacts.list` and `accounts.list` find a phone as the card lists do: "0532 555 12 34",
+  its last four digits, a phone beside a name ("Ali 0532").
+
 ## [1.14.2] - 2026-12-23
 
 ### Fixed

@@ -1,10 +1,5 @@
 import { fillText } from "@handijitcom/app-kit";
-import {
-  DataError,
-  isCalendarDate,
-  searchWords,
-  uniqueKey,
-} from "@handijitcom/data";
+import { DataError, isCalendarDate, uniqueKey } from "@handijitcom/data";
 import type { SqlValue } from "@handijitcom/data/sqlite";
 import { createTree, mergeRecords } from "@handijitcom/data/sqlite";
 import type { Kurus } from "@handijitcom/decimal";
@@ -76,6 +71,7 @@ import type {
   FindOrCreateResult,
   PersonReplaceResult,
 } from "./store-types";
+import { searchClauses } from "./record-list";
 
 // Texts are ordered in Turkish by their sort keys (`sortKeyTr`, ORTAK §6); the balance and the
 // creation time are numbers and ISO 8601 instants, which SQL orders exactly. Codes are unique
@@ -160,11 +156,13 @@ const createContactStore = (
   const list = (query: ContactListQuery = {}): ContactListResult => {
     const where = ["c.deleted_at IS NULL"];
     const params: SqlValue[] = [];
-    // Each word matches the start of a word (data contract §8.1). Folded words hold only
-    // letters and digits, so none of them reads as a LIKE pattern.
-    for (const word of searchWords(query.query ?? "", 8)) {
-      where.push("(' ' || c.search) LIKE ?");
-      params.push(`% ${word}%`);
+    for (const clause of searchClauses(
+      query.query ?? "",
+      ["c.search"],
+      "c.phone_e164"
+    )) {
+      where.push(`(${clause.sql})`);
+      params.push(...clause.params);
     }
     const kind = query.kind ?? "all";
     if (kind === "customer") where.push("c.kind IN ('customer', 'both')");

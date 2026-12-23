@@ -1,4 +1,4 @@
-import { isCalendarDate, searchWords } from "@handijitcom/data";
+import { isCalendarDate } from "@handijitcom/data";
 import type { SqlValue } from "@handijitcom/data/sqlite";
 import { BASE_CURRENCY } from "@handijitcom/decimal";
 import type { Kurus, Rate6 } from "@handijitcom/decimal";
@@ -50,6 +50,7 @@ import {
   offsetOf,
   toMovement,
 } from "./rows";
+import { searchClauses } from "./record-list";
 
 /** What the customer account reuses of the ledger's own steps. */
 type DebtCore = {
@@ -700,10 +701,13 @@ const createDebtLedger = (
       where.push("od.due < ?");
       params.push(day);
     }
-    // Each word matches the start of a word of the contact's search text (data contract §8.1).
-    for (const word of searchWords(search ?? "", 8)) {
-      where.push("(' ' || c.search) LIKE ?");
-      params.push(`% ${word}%`);
+    for (const clause of searchClauses(
+      search ?? "",
+      ["c.search"],
+      "c.phone_e164"
+    )) {
+      where.push(`(${clause.sql})`);
+      params.push(...clause.params);
     }
     // What the order or the filter reads of every account's open debits; the rest is read of the
     // page's accounts alone.

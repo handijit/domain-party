@@ -1,4 +1,4 @@
-import { isCalendarDate, searchWords, uniqueKey } from "@handijitcom/data";
+import { isCalendarDate, uniqueKey } from "@handijitcom/data";
 import { mergedId } from "@handijitcom/data/sqlite";
 import type { SqlValue } from "@handijitcom/data/sqlite";
 import { sortKeyTr } from "@handijitcom/tr";
@@ -34,6 +34,7 @@ import {
   toMember,
 } from "./rows";
 import type { AccountsApi, MembersApi } from "./store-types";
+import { searchClauses } from "./record-list";
 
 /** A change names the version it was made on (data contract §2.4). */
 const assertVersion = (
@@ -101,11 +102,13 @@ const createAccountStore = (
       where.push("a.status = ?");
       params.push(status);
     }
-    // Each word matches the start of a word of the account's text or its contact's (data
-    // contract §8.1); folded words hold only letters and digits, never a LIKE pattern.
-    for (const word of searchWords(query.query ?? "", 8)) {
-      where.push("((' ' || a.search) LIKE ? OR (' ' || c.search) LIKE ?)");
-      params.push(`% ${word}%`, `% ${word}%`);
+    for (const clause of searchClauses(
+      query.query ?? "",
+      ["a.search", "c.search"],
+      "c.phone_e164"
+    )) {
+      where.push(`(${clause.sql})`);
+      params.push(...clause.params);
     }
     // In Turkish order by the contact's name, then the account's code (their sort keys).
     const limit = clamp(query.limit, 100, 1000);

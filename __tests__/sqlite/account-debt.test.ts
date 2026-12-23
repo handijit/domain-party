@@ -612,6 +612,41 @@ describe("settling, the summary and the journal", () => {
 });
 
 describe("debtors and the statement", () => {
+  test("a phone finds its debtor, account and contact, beside a name too", () => {
+    const { store } = openStore();
+    const add = (name: string, phone: string) => {
+      const contact = store.contacts.save({ kind: "customer", name, phone }).id;
+      const account = store.accounts.ensure(contact).id;
+      store.ledger.post({
+        accountId: account,
+        kind: "invoice",
+        side: "debit",
+        amount: 100,
+        date: "2026-11-01",
+      } as never);
+      return { account, contact };
+    };
+    const ali = add("Ali Kaya", "0532 555 12 34");
+    add("Ali Demir", "0533 444 56 78");
+    for (const search of [
+      "0532 555 12 34",
+      "1234",
+      "Ali 0532 555 12 34",
+      "ali 0532",
+    ]) {
+      expect(
+        store.ledger.debtors({ search }).rows.map((row) => row.accountId)
+      ).toEqual([ali.account]);
+      expect(
+        store.accounts.list({ query: search }).rows.map((row) => row.id)
+      ).toEqual([ali.account]);
+      expect(
+        store.contacts.list({ query: search }).rows.map((row) => row.id)
+      ).toEqual([ali.contact]);
+    }
+    expect(store.ledger.debtors({ search: "Demir 1234" }).total).toBe(0);
+  });
+
   const many = () => {
     const opened = setup();
     const { store, account } = opened;
