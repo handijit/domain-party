@@ -6,6 +6,13 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.14.0] - 2026-12-23
+
+### Added
+
+- `accountLine({ heldOf })`: how much of a row's credit is still held for another document (a deposit not set
+  off yet); it stays out of this document's line. The balance and the statement do not change.
+
 ## [1.13.0] - 2026-12-23
 
 ### Added

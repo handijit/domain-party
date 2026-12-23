@@ -20,6 +20,11 @@ type AccountLineInput = {
    */
   isOwnPayment?: (row: CustomerStatementRow) => boolean;
   /**
+   * How much of a row's credit is still held for another document (a deposit nobody has set off yet):
+   * it shows on that document only, never on this one. Default 0.
+   */
+  heldOf?: (row: CustomerStatementRow) => Kurus;
+  /**
    * What was paid with the document itself: the account then holds only what was left of it.
    * Default 0.
    */
@@ -68,6 +73,7 @@ const accountLine = (
     document,
     own = [],
     isOwnPayment = () => false,
+    heldOf = () => 0 as Kurus,
     paidNow = 0 as Kurus,
     texts = PARTY_TEXTS,
   }: AccountLineInput
@@ -75,7 +81,11 @@ const accountLine = (
   const isOwn = (row: CustomerStatementRow): boolean =>
     own.includes(row.documentId);
   const first = rows.findIndex((row) => isOwn(row) && row.debit > 0);
-  let previous: number = closing - document + paidNow;
+  let previous: number =
+    closing +
+    rows.reduce((held, row) => held + heldOf(row), 0) -
+    document +
+    paidNow;
   let paid: number = paidNow;
   if (first !== -1) {
     const start = rows[first] as CustomerStatementRow;
@@ -85,7 +95,8 @@ const accountLine = (
       if (isOwnPayment(row)) {
         paid += row.credit;
         if (index < first) previous += row.credit;
-      } else if (index > first) paid += row.credit;
+      } else if (index > first) paid += row.credit - heldOf(row);
+      else previous += heldOf(row);
     });
   }
   const amounts = {

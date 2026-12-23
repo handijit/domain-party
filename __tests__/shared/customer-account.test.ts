@@ -190,6 +190,29 @@ describe("the account line of a document", () => {
     });
   });
 
+  test("a deposit held for another document stays out of this one's, all of it or what is not set off yet", () => {
+    const heldOf = ({ documentId }: { documentId: string }) =>
+      k({ deposit: 3_000, payment: 1_500 }[documentId] ?? 0);
+    expect(
+      accountLine(statement, { document: k(20_000), own: ["w1"], heldOf })
+        .amounts
+    ).toEqual({
+      previous: 10_000,
+      document: 20_000,
+      paid: 2_500,
+      total: 27_500,
+    });
+    // Nothing of the document is on the account yet: what is held is not its credit either.
+    expect(
+      accountLine(statement, { document: k(3_000), heldOf }).amounts
+    ).toEqual({
+      previous: 24_500,
+      document: 3_000,
+      paid: 0,
+      total: 27_500,
+    });
+  });
+
   test("a document not on the account is in the balance now", () => {
     expect(accountLine(statement, { document: k(3_000) })).toMatchObject({
       previous: "200,00 TL borçlu",
