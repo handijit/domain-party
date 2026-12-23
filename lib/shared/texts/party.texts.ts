@@ -424,15 +424,18 @@ const PARTY_TEXTS = {
     debitTotal: "Borç toplamı",
     paidTotal: "Ödenen toplamı",
     closing: "Toplam borcunuz",
+    closingCredit: "Toplam alacağınız",
     owes: "borçlu",
     inCredit: "alacaklı",
     settled: "–",
   },
   accountLine: {
     previous: "Önceki borcunuz",
+    previousCredit: "Önceki alacağınız",
     document: "Bu belge",
     paid: "Ödenen",
     total: "Toplam borcunuz",
+    totalCredit: "Toplam alacağınız",
   },
   fields: {
     /** An amount field when a card has one per currency. */

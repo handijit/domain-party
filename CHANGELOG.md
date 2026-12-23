@@ -6,6 +6,19 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-12-23
+
+### Added
+
+- `accountLine` answers `credit`, `accountStatementData` `closingCredit`: the amount of a balance that is
+  the customer's own.
+
+### Fixed
+
+- The account line and the statement's last row call a balance in the customer's favour theirs, "Önceki
+  alacağınız 2.000,00 TL", where they said "Önceki borcunuz 2.000,00 TL alacaklı"; the sum under the line is
+  written the way it then goes. A printout already issued stays as it was.
+
 ## [1.12.1] - 2026-12-23
 
 ### Fixed

@@ -1,4 +1,4 @@
-import { formatDay } from "@handijitcom/app-kit";
+import { formatDay, formatMoney } from "@handijitcom/app-kit";
 import type { DataTable } from "@handijitcom/data";
 import type { Kurus } from "@handijitcom/decimal";
 import type { TemplateDefinition } from "@handijitcom/doc-template";
@@ -37,6 +37,8 @@ type AccountStatementDocumentData = {
   rows: (Omit<CustomerStatementRow, "balance"> & { balance: string })[];
   totals: { debit: Kurus; credit: Kurus };
   closing: string;
+  /** What the account closes with when it is the customer's own, whose label then says so. */
+  closingCredit: string | null;
 };
 
 /**
@@ -66,6 +68,10 @@ const accountStatementData = ({
     })),
     totals: { debit: statement.debitTotal, credit: statement.creditTotal },
     closing: words(statement.closing),
+    closingCredit:
+      statement.closing < 0
+        ? formatMoney(-statement.closing as Kurus, currency)
+        : null,
   };
 };
 
@@ -123,7 +129,7 @@ ${field(texts.statement.period, "{{period}}", " hd-field--key")}
 <table class="hd-totals">
 <tr><td>${text(words.debitTotal)}</td><td class="num">{{totals.debit | money:currency}}</td></tr>
 <tr><td>${text(words.paidTotal)}</td><td class="num">{{totals.credit | money:currency}}</td></tr>
-<tr><td>${text(words.closing)}</td><td class="num">{{closing}}</td></tr>
+{{#if closingCredit}}<tr><td>${text(words.closingCredit)}</td><td class="num">{{closingCredit}}</td></tr>{{else}}<tr><td>${text(words.closing)}</td><td class="num">{{closing}}</td></tr>{{/if}}
 </table>
 ${note === undefined ? "" : `<p class="hd-note">${text(note)}</p>\n`}{{> footer}}`,
   };
@@ -132,20 +138,46 @@ ${note === undefined ? "" : `<p class="hd-note">${text(note)}</p>\n`}{{> footer}
 /**
  * The end of a printout given to the customer (an invoice, a delivery slip): "Önceki borcunuz +
  * Bu belge − Ödenen = Toplam borcunuz" from the data's `account` (`accountLine`'s answer),
- * nothing without one. A piece of a template's source, not a template.
+ * nothing without one. A balance in the customer's favour is called theirs ("Önceki alacağınız") and
+ * the sum under the table is written the way it then goes. A piece of a template's source, not a template.
  */
 const accountLinePartial = (texts: PartyTexts = PARTY_TEXTS): string => {
   const words = texts.accountLine;
   const row = (label: string, value: string): string =>
     `<tr><td>${text(label)}</td><td class="num">${value}</td></tr>`;
+  const either = (when: string, then: string, otherwise: string): string =>
+    `{{#if ${when}}}${then}{{else}}${otherwise}{{/if}}`;
+  const balance = (key: "previous" | "total"): string =>
+    either(
+      `account.credit.${key}`,
+      row(words[`${key}Credit`], `{{account.credit.${key}}}`),
+      row(words[key], `{{account.${key}}}`)
+    );
+  // Every amount is printed without a sign: the sum starts from what makes it positive.
+  const { document, paid, previous, previousCredit, total, totalCredit } =
+    words;
+  const sum = (paidMinus: string, paidPlus: string): string =>
+    either(
+      "account.credit.previous",
+      either(
+        "account.credit.total",
+        text(`${previousCredit} − ${document}${paidPlus} = ${totalCredit}`),
+        text(`${document} − ${previousCredit}${paidMinus} = ${total}`)
+      ),
+      either(
+        "account.credit.total",
+        text(`${paid} − ${previous} − ${document} = ${totalCredit}`),
+        text(`${previous} + ${document}${paidMinus} = ${total}`)
+      )
+    );
   return `{{#if account}}
 <table class="hd-totals hd-account">
-${row(words.previous, "{{account.previous}}")}
-${row(words.document, "{{account.document}}")}
-{{#if account.paid}}${row(words.paid, "{{account.paid}}")}{{/if}}
-${row(words.total, "{{account.total}}")}
+${balance("previous")}
+${row(document, "{{account.document}}")}
+{{#if account.paid}}${row(paid, "{{account.paid}}")}{{/if}}
+${balance("total")}
 </table>
-<p class="hd-note">{{#if account.paid}}${text(`${words.previous} + ${words.document} − ${words.paid} = ${words.total}`)}{{else}}${text(`${words.previous} + ${words.document} = ${words.total}`)}{{/if}}</p>
+<p class="hd-note">${either("account.paid", sum(` − ${paid}`, ` + ${paid}`), sum("", ""))}</p>
 {{/if}}`;
 };
 

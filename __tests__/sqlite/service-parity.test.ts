@@ -204,17 +204,20 @@ describe("the work order engine's customer account", () => {
           today: TODAY,
         });
         const wasData = old.statementData(accountId, customer, range);
-        expect(data).toEqual({ ...wasData, currency: "TRY" });
-        expect(
-          renderDocument(
-            accountStatementTemplate({
-              key: "service.account-statement",
-              note: "Fatura işin belgesidir; borç iş emrinin kalemlerinden doğar, fatura ikinci kez borç yazmaz.",
-            }).source,
-            data,
-            page
-          )
-        ).toEqual(renderDocument(ENGINE_STATEMENT_SOURCE, wasData, page));
+        const { closingCredit, ...said } = data;
+        expect(said).toEqual({ ...wasData, currency: "TRY" });
+        // A balance in the customer's favour is called theirs; the engine's page said it as a debt.
+        if (closingCredit === null)
+          expect(
+            renderDocument(
+              accountStatementTemplate({
+                key: "service.account-statement",
+                note: "Fatura işin belgesidir; borç iş emrinin kalemlerinden doğar, fatura ikinci kez borç yazmaz.",
+              }).source,
+              data,
+              page
+            )
+          ).toEqual(renderDocument(ENGINE_STATEMENT_SOURCE, wasData, page));
         const table = old.statementTable(accountId, range);
         expect(accountStatementFile({ statement, today: TODAY })).toEqual({
           ...table,
@@ -240,10 +243,14 @@ describe("the work order engine's customer account", () => {
           isOwnPayment: (row) => deposits.has(row.documentId),
         });
         const was = old.accountLine(accountId, 12_500, own);
-        expect(line).toEqual({ ...was, amounts: line.amounts });
-        expect(
-          renderDocument(ACCOUNT_LINE_PARTIAL, { account: line }, page)
-        ).toEqual(renderDocument(ENGINE_ACCOUNT_LINE, { account: was }, page));
+        const { credit } = line;
+        expect(line).toEqual({ ...was, amounts: line.amounts, credit });
+        if (credit.previous === null && credit.total === null)
+          expect(
+            renderDocument(ACCOUNT_LINE_PARTIAL, { account: line }, page)
+          ).toEqual(
+            renderDocument(ENGINE_ACCOUNT_LINE, { account: was }, page)
+          );
       }
     }
   });

@@ -180,6 +180,7 @@ describe("the account line of a document", () => {
       document: "200,00 TL",
       paid: "70,00 TL",
       total: "230,00 TL borçlu",
+      credit: { previous: null, total: null },
       amounts: {
         previous: 10_000,
         document: 20_000,
@@ -231,6 +232,59 @@ describe("the account line of a document", () => {
       total: 23_000,
     });
   });
+
+  test.each([
+    // [closing, document, paidNow, the rows' labels and amounts, the sum]
+    [
+      -150_000,
+      50_000,
+      0,
+      ["Önceki alacağınız", "2.000,00 TL", "Toplam alacağınız", "1.500,00 TL"],
+      "Önceki alacağınız − Bu belge = Toplam alacağınız",
+    ],
+    [
+      -160_000,
+      50_000,
+      10_000,
+      ["Önceki alacağınız", "2.000,00 TL", "Toplam alacağınız", "1.600,00 TL"],
+      "Önceki alacağınız − Bu belge + Ödenen = Toplam alacağınız",
+    ],
+    [
+      20_000,
+      50_000,
+      10_000,
+      ["Önceki alacağınız", "200,00 TL", "Toplam borcunuz", "200,00 TL borçlu"],
+      "Bu belge − Önceki alacağınız − Ödenen = Toplam borcunuz",
+    ],
+    [
+      -10_000,
+      50_000,
+      80_000,
+      ["Önceki borcunuz", "200,00 TL borçlu", "Toplam alacağınız", "100,00 TL"],
+      "Ödenen − Önceki borcunuz − Bu belge = Toplam alacağınız",
+    ],
+  ])(
+    "a balance in the customer's favour is called theirs (%i, %i, %i)",
+    (closing, document, paidNow, [before, was, after, is], sum) => {
+      const account = accountLine(
+        { closing: k(closing), currency: "TRY" },
+        { document: k(document), paidNow: k(paidNow) }
+      );
+      const { html } = renderDocument(
+        ACCOUNT_LINE_PARTIAL,
+        { account },
+        { title: "Belge", stylesheet: "" }
+      );
+      expect(html).toContain(
+        `<tr><td>${before!}</td><td class="num">${was!}</td></tr>`
+      );
+      expect(html).toContain(
+        `<tr><td>${after!}</td><td class="num">${is!}</td></tr>`
+      );
+      expect(html).toContain(`<p class="hd-note">${sum}</p>`);
+      expect(html).not.toContain("alacaklı");
+    }
+  );
 
   test("the piece prints nothing without an account, and the program's own words", () => {
     const page = { title: "Belge", stylesheet: "" };

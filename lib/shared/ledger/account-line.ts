@@ -35,6 +35,11 @@ type AccountLine = {
   readonly document: string;
   readonly paid: string | null;
   readonly total: string;
+  /** The amount of a balance that is the customer's own, whose label then says so; null for a debt. */
+  readonly credit: {
+    readonly previous: string | null;
+    readonly total: string | null;
+  };
   /** The same as amounts, balances debt positive. */
   readonly amounts: {
     readonly previous: Kurus;
@@ -91,11 +96,17 @@ const accountLine = (
   };
   const words = (balance: Kurus): string =>
     balanceInWords(balance, currency, texts);
+  const credit = (balance: Kurus): string | null =>
+    balance < 0 ? formatMoney(-balance as Kurus, currency) : null;
   return {
     previous: words(amounts.previous),
     document: formatMoney(document, currency),
     paid: paid === 0 ? null : formatMoney(amounts.paid, currency),
     total: words(amounts.total),
+    credit: {
+      previous: credit(amounts.previous),
+      total: credit(amounts.total),
+    },
     amounts,
   };
 };

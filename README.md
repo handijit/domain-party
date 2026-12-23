@@ -365,7 +365,7 @@ accountLine({ closing: balance, currency }, { document, paidNow }); // a sale pa
 
 `accountStatementTemplate({ key, partyLabel, note })` is the printout (`key` default
 `party.account-statement`). `ACCOUNT_LINE_PARTIAL` is the end of an invoice or a delivery slip,
-"Önceki borcunuz + Bu belge − Ödenen = Toplam borcunuz", from the data's `account`
+"Önceki borcunuz + Bu belge − Ödenen = Toplam borcunuz" ("Önceki alacağınız" for a balance in their favour), from the data's `account`
 (`accountLine`'s answer; no `from` in its statement). The invoices and which payment was a document's own
 deposit come from the host: this package imports neither the documents nor the treasury.
 `statementTemplate` stays the balance confirmation (mutabakat) with due dates and rates.
