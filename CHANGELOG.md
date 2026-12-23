@@ -6,6 +6,12 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `store.removeLedger({ movementIds, accountIds?, reason? })`: a removed customer's or vehicle's debts leave
+  the ledger with their matches, and each payment loses only the part matched with them. The debts that stay
+  are as paid as they were; no undo takes it back.
+
 ## [1.14.3] - 2026-12-23
 
 ### Fixed

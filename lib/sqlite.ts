@@ -27,6 +27,7 @@ export type {
   PartyUndoEntry,
   PartyUndoOutcome,
 } from "./sqlite/importer";
+export type { RemoveLedgerInput } from "./sqlite/ledger-removal";
 export { createPartyStore } from "./sqlite/party-store";
 export {
   PARTY_MODULE,

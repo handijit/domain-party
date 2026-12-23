@@ -1823,4 +1823,4 @@ const createLedgerStore = (
 };
 
 export type { LedgerStore };
-export { createLedgerStore };
+export { PAYING_CREDIT_KINDS, createLedgerStore };

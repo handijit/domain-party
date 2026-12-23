@@ -7,6 +7,7 @@ import { createAccountStore } from "./account-store";
 import { type PartyStoreOptions, createContext } from "./context";
 import { createContactStore } from "./contact-store";
 import { type PartyImports, createImports } from "./importer";
+import { createLedgerRemoval } from "./ledger-removal";
 import { createLedgerStore } from "./ledger-store";
 import { createLinkStore } from "./link-store";
 import { createLocationStore } from "./location-store";
@@ -61,6 +62,7 @@ const createPartyStore = (
     accounts,
     members,
     ledger: ledgers.ledger,
+    removeLedger: createLedgerRemoval(ctx, ledgers.ledger),
   };
   return { ...store, imports: createImports(ctx, store) };
 };

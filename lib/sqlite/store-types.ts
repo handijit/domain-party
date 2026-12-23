@@ -84,6 +84,8 @@ import type {
   SettlementQuery,
   SettlementResult,
 } from "@handijitcom/domain-party";
+
+import type { RemoveLedgerInput } from "./ledger-removal";
 import type { TreeNode } from "@handijitcom/data";
 
 type EInvoiceStatusInput = {
@@ -483,6 +485,12 @@ type PartyStore = {
   accounts: AccountsApi;
   members: MembersApi;
   ledger: LedgerApi;
+  /**
+   * Takes a removed customer's or vehicle's debts out of the ledger, with the part of each payment
+   * matched with them; the debts that stay are as paid as they were. No undo takes it back. The host removes the
+   * accounts' and cards' own rows.
+   */
+  removeLedger: (input: RemoveLedgerInput) => void;
 };
 
 export type {

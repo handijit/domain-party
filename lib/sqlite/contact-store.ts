@@ -122,7 +122,7 @@ const e164Of = (phone: string): string => normalizePhone(phone) ?? "";
 /** The contact half of the store. */
 type ContactStore = Omit<
   PartyStore,
-  "ledger" | "accounts" | "members" | "addresses" | "links"
+  "ledger" | "accounts" | "members" | "addresses" | "links" | "removeLedger"
 >;
 
 /** The columns of the module's own tables that name a contact, as `mergeRecords` moves them. */

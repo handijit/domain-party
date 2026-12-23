@@ -395,7 +395,16 @@ createPartyStore(data, {
 `accounts.restore` brings a removed account back with its members; `contacts.undoInsert` and
 `accounts.undoInsert` take back one just added, its devir reversed.
 
-### Proving that a merge moves everything
+## Removing a customer's or a vehicle's debts
+
+`store.removeLedger({ movementIds, accountIds })` takes debts out of the ledger as if they never were:
+nothing is written against them. A payment loses the part matched with them and keeps what it paid of another
+debt or of none; a returned item that goes keeps the part that closed a debt that stays, without its source.
+`accountIds` go whole, with their members and payment days; the host then removes the accounts' and cards'
+own rows in the same transaction, and takes the money out of the tills before
+(`@handijitcom/domain-treasury`'s `removePartyMoney`).
+
+## Proving that a merge moves everything
 
 A module the program forgets to call leaves its rows on the card that went. `auditPartyMerge`
 (`/testing`) reads the program's own file: every foreign key to a card, every `<role>_type` +
