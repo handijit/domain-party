@@ -6,6 +6,8 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.15.0] - 2026-12-24
+
 ### Added
 
 - `store.removeLedger({ movementIds, accountIds?, reason? })`: a removed customer's or vehicle's debts leave
