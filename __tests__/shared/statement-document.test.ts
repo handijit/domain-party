@@ -87,9 +87,12 @@ describe("the statement document", () => {
     const { html, missing } = render(data);
     expect(missing).toEqual([]);
     expect(html).toContain("Han Ticaret");
-    expect(html).toContain("Cari hesap ekstresi");
+    // The letter is not headed as the statement it carries.
+    expect(html).toContain("Mutabakat mektubu");
+    expect(html).not.toContain("Cari hesap ekstresi");
     expect(html).toContain("1.619,40 TL Borçlu");
-    expect(html).toContain("… – …");
+    expect(html).toContain("Tüm hareketler");
+    expect(html).toContain("12.11.2026 günü itibarıyla bakiyeniz");
     expect(html).toContain("01.11.2026");
     expect(html).toContain("Mutabık değilseniz");
     expect(html).not.toContain("kurla çevrilmiştir");
@@ -116,10 +119,23 @@ describe("the statement document", () => {
     expect(data.currencyNote).toBe("Tüm hareketler TL karşılığıyla");
     const { html } = render(data);
     expect(html).toContain("01.12.2026 – 31.12.2026");
+    expect(html).toContain("Cari hesap ekstresi");
+    expect(html).not.toContain("Mutabakat mektubu");
     expect(html).toContain("Bu dönemde hareket yok.");
     expect(html).toContain("5,00 TL Alacaklı");
     expect(html).toContain("kurla çevrilmiştir");
     expect(html).not.toContain("Mutabık değilseniz");
+    expect(render({ ...data, from: null }).html).toContain("… – 31.12.2026");
+    const running = statementDocumentData({
+      statement: {
+        ...store.ledger.statement({ accountId: account }),
+        from: "2026-11-01",
+      },
+      contact: ada,
+      company,
+      printedOn: "2026-11-12",
+    });
+    expect(render(running).html).toContain("01.11.2026 – 12.11.2026");
     const settled = statementDocumentData({
       statement: {
         ...store.ledger.statement({ accountId: account }),

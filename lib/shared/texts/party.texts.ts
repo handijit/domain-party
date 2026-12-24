@@ -395,6 +395,7 @@ const PARTY_TEXTS = {
   },
   statement: {
     title: "Cari hesap ekstresi",
+    reconciliationTitle: "Mutabakat mektubu",
     period: "Dönem",
     allTime: "Tüm hareketler",
     opening: "Devreden bakiye",
@@ -409,7 +410,7 @@ const PARTY_TEXTS = {
     rateNote: "Döviz hareketleri işlem günündeki kurla çevrilmiştir.",
     empty: "Bu dönemde hareket yok.",
     reconciliation:
-      "Kayıtlarımıza göre bakiyeniz yukarıdaki gibidir. Mutabık değilseniz 15 gün içinde bildirmenizi rica ederiz.",
+      "Kayıtlarımıza göre {day} günü itibarıyla bakiyeniz yukarıdaki gibidir. Mutabık değilseniz 15 gün içinde bildirmenizi rica ederiz.",
     reversal: "Ters kayıt",
   },
   accountStatement: {

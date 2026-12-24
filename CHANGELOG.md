@@ -6,6 +6,16 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.16.1] - 2026-12-24
+
+### Fixed
+
+- `statementDocumentData({ isReconciliation: true })` names the paper "Mutabakat mektubu"
+  (`statement.reconciliationTitle` of the texts); it was headed "Cari hesap ekstresi".
+- The letter says the day its balance stands at ("24.12.2026 günü itibarıyla", `{day}` in
+  `statement.reconciliation`), and a statement without a first or a last day says "Tüm hareketler" or ends
+  at the day it is printed (`asOf`) where it printed "… – …". One printed and kept before prints as it did.
+
 ## [1.16.0] - 2026-12-24
 
 ### Added

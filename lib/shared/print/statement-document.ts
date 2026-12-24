@@ -63,6 +63,8 @@ type StatementDocumentData = {
   inBase: boolean;
   from: string | null;
   to: string | null;
+  /** The day the closing balance stands at: the period's last, or the day it is printed. */
+  asOf: string;
   printedOn: string;
   opening: number;
   lines: StatementDocumentLine[];
@@ -97,7 +99,10 @@ const statementDocumentData = ({
     parts.filter((part) => part !== "").join(separator);
   return {
     company,
-    document: { title: labels.title, subtitle: code },
+    document: {
+      title: isReconciliation ? labels.reconciliationTitle : labels.title,
+      subtitle: code,
+    },
     party: {
       code,
       name:
@@ -117,6 +122,7 @@ const statementDocumentData = ({
     inBase: statement.inBase,
     from: statement.from,
     to: statement.to,
+    asOf: statement.to ?? printedOn,
     printedOn,
     opening: statement.opening,
     lines: statement.lines.map((line) => ({
@@ -162,7 +168,7 @@ ${field(columns.code, "{{party.code}}")}
 ${field(columns.name, '<span class="hd-text">{{party.name}}</span>', true)}
 ${field(columns.taxNumber, "{{party.taxOffice}} {{party.taxNumber}}")}
 ${field(columns.address, "{{party.address}}", true)}
-${field(labels.period, `{{#if from}}{{from | day}}{{else}}…{{/if}} – {{#if to}}{{to | day}}{{else}}…{{/if}}`)}
+${field(labels.period, `{{#if from}}{{from | day}} – {{asOf | day}}{{else}}{{#if to}}… – {{to | day}}{{else}}${text(labels.allTime)}{{/if}}{{/if}}`)}
 ${field(labels.currency, "{{currencyNote}}")}
 </div>
 <table class="hd-table">
@@ -186,7 +192,7 @@ ${field(labels.currency, "{{currencyNote}}")}
 <p class="hd-note">${text(labels.rateNote)}</p>
 {{/if}}
 {{#if isReconciliation}}
-<p class="hd-note">${text(labels.reconciliation)}</p>
+<p class="hd-note">${text(labels.reconciliation).replace("{day}", "{{asOf | day}}")}</p>
 {{/if}}
 {{> footer}}`;
   return {
