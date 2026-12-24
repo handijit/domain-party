@@ -78,6 +78,15 @@ const isIn =
     spans.some(({ first, last }) => seq >= first && seq <= last);
 const keyOf = ({ rowId, table }: JournalEntry): string => `${table}:${rowId}`;
 
+/** What the last merge the card went with noted of itself; an earlier version's noted nothing. */
+const mergeNoteOf = (
+  ctx: StoreContext,
+  id: ContactId
+): JournalEntry | undefined =>
+  ctx.data.journal
+    .read({ table: "party_contact", rowId: id, limit: Number.MAX_SAFE_INTEGER })
+    .findLast(({ changes }) => changes["event"] === MERGED);
+
 /**
  * Takes a merge of two cards back from what the journal says it wrote, newest first: every row that
  * moved, the host's own too, goes back to the card and the account it came from, and what was
@@ -115,13 +124,7 @@ const createContactUnmerge = (
       id
     );
     if (goneTo === undefined) throw partyError(texts, "unmergeNotMerged");
-    const event = journal
-      .read({
-        table: "party_contact",
-        rowId: id,
-        limit: Number.MAX_SAFE_INTEGER,
-      })
-      .findLast(({ changes }) => changes["event"] === MERGED);
+    const event = mergeNoteOf(ctx, id);
     if (event === undefined) throw partyError(texts, "unmergeUnknown");
     return { keepId: goneTo.new_id as ContactId, span: spanOf(event) };
   };
@@ -452,4 +455,4 @@ const createContactUnmerge = (
     });
 };
 
-export { createContactUnmerge, createDerived, noteMerge };
+export { createContactUnmerge, createDerived, mergeNoteOf, noteMerge };

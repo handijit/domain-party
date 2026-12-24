@@ -217,7 +217,7 @@ type ContactsApi = {
    * writes to the ledger stops an `unmerge` as the user's own does.
    */
   derived: <T>(work: () => T) => T;
-  /** The last card merged into this one that has not come back (1.20): what `unmerge` may take back. */
+  /** The last card merged into this one that has not come back (1.20): what `unmerge` may take back, so none of an earlier version. */
   lastMerged: (keepId: ContactId) => MergedCard | null;
   /** The card the input names by code, tax number or exact title, or a new one from it. */
   findOrCreate: (input: ContactInput) => FindOrCreateResult;

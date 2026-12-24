@@ -50,6 +50,7 @@ import { CONTACT_SERIES, type StoreContext } from "./context";
 import {
   createContactUnmerge,
   createDerived,
+  mergeNoteOf,
   noteMerge,
 } from "./contact-unmerge";
 import type { LedgerStore } from "./ledger-store";
@@ -1234,14 +1235,18 @@ const createContactStore = (
       merge,
       unmerge: createContactUnmerge(ctx, readers, parts.ledgers, requireFree),
       derived: createDerived(ctx),
-      lastMerged: (keepId) =>
-        get<MergedCard>(
+      lastMerged: (keepId) => {
+        const last = get<MergedCard>(
           `SELECT c.id, c.name, m.created_at AS mergedAt
              FROM data_merge_map m JOIN party_contact c ON c.id = m.old_id
             WHERE m.table_name = 'party_contact' AND m.new_id = ? AND m.deleted_at IS NULL
             ORDER BY m.rowid DESC LIMIT 1`,
           keepId
-        ) ?? null,
+        );
+        return last === undefined || mergeNoteOf(ctx, last.id) === undefined
+          ? null
+          : last;
+      },
     },
     persons: {
       list: listPersons,

@@ -410,6 +410,7 @@ describe("contacts.unmerge", () => {
     expect(
       refusal(() => w.store.contacts.unmerge({ mergeId: gone.id })).reason
     ).toBe("unmergeUnknown");
+    expect(w.store.contacts.lastMerged(keep.id)).toBeNull();
   });
 
   test("a merge longer than a page of the journal goes back whole", () => {
