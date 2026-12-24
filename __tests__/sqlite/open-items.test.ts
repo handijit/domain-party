@@ -340,4 +340,49 @@ describe("the sixth step", () => {
     expect(scans).toHaveLength(1);
     expect(scans[0]).toMatch(/^SCAN c\b/);
   });
+
+  // Guard: a partial index is used only by a query that says its condition, so a card saved or an
+  // imported row read every contact to find a phone or a tax number.
+  test("a contact is found by its keys from their indexes", () => {
+    const { db, data } = world();
+    const asked: string[] = [];
+    const { contacts } = createPartyStore(
+      {
+        ...data,
+        db: {
+          exec: (sql: string) => db.exec(sql),
+          prepare: (sql: string) => {
+            asked.push(sql);
+            return db.prepare(sql);
+          },
+        },
+      } as typeof data,
+      { uniqueTaxNumber: true }
+    );
+    const card = {
+      name: "Ayşe Demir",
+      phone: "0532 123 45 67",
+      taxNumber: "10000000146",
+    };
+    contacts.save({ kind: "customer", ...card });
+    contacts.findByTaxNumber(card.taxNumber);
+    contacts.findByPhone(card.phone);
+    contacts.findByCard("K-1");
+    contacts.suggestDuplicates({ ...card, personNo: "12" });
+    const keyed = [...new Set(asked)].filter(
+      (sql) =>
+        /\b(tax_number|phone_e164|person_no_key|card_no|qr_code) = \?(?=.*(FROM|deleted_at))/s.test(
+          sql
+        ) && sql.trimStart().startsWith("SELECT")
+    );
+    expect(keyed.length).toBeGreaterThanOrEqual(8);
+    const scans = keyed.flatMap((sql) =>
+      db
+        .prepare(`EXPLAIN QUERY PLAN ${sql}`)
+        .all()
+        .map((row) => String(row["detail"]))
+        .filter((detail) => /^SCAN (?!\()/.test(detail))
+    );
+    expect(scans).toEqual([]);
+  });
 });

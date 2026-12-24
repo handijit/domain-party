@@ -134,7 +134,7 @@ const createImports = (ctx: StoreContext, store: PartyStore): PartyImports => {
     (personNo === ""
       ? undefined
       : ctx.get<{ id: string }>(
-          "SELECT id FROM party_contact WHERE person_no_key = ? AND deleted_at IS NULL",
+          "SELECT id FROM party_contact WHERE person_no_key = ? AND person_no_key <> '' AND deleted_at IS NULL",
           uniqueKey(personNo)
         )?.id) ??
     (code === ""
@@ -146,7 +146,7 @@ const createImports = (ctx: StoreContext, store: PartyStore): PartyImports => {
     (taxNumber === ""
       ? undefined
       : ctx.get<{ id: string }>(
-          "SELECT id FROM party_contact WHERE tax_number = ? AND deleted_at IS NULL ORDER BY status, id LIMIT 1",
+          "SELECT id FROM party_contact WHERE tax_number = ? AND tax_number <> '' AND deleted_at IS NULL ORDER BY status, id LIMIT 1",
           taxNumber
         )?.id) ??
     (name === ""

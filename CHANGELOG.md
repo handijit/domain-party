@@ -6,6 +6,14 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.17.1] - 2026-12-24
+
+### Fixed
+
+- Finding a contact by its tax number, phone, person number, card or QR code (a card saved, the duplicate warning,
+  every row of an import) reads the index of that key: the queries did not say the condition of the partial indexes,
+  so each of them read every contact. No migration.
+
 ## [1.17.0] - 2026-12-24
 
 ### Fixed

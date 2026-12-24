@@ -361,7 +361,7 @@ const createContactStore = (
       contact.taxNumber !== UNKNOWN_TCKN
     ) {
       const owner = get<{ id: string; name: string }>(
-        "SELECT id, name FROM party_contact WHERE tax_number = ? AND id IS NOT ? AND deleted_at IS NULL LIMIT 1",
+        "SELECT id, name FROM party_contact WHERE tax_number = ? AND tax_number <> '' AND id IS NOT ? AND deleted_at IS NULL LIMIT 1",
         contact.taxNumber,
         selfId
       );
@@ -637,7 +637,7 @@ const createContactStore = (
     if (compact === "") return [];
     return contactsOf(
       all<ContactRow>(
-        `SELECT * FROM party_contact WHERE tax_number = ? AND deleted_at IS NULL ORDER BY ${CONTACT_ORDER}`,
+        `SELECT * FROM party_contact WHERE tax_number = ? AND tax_number <> '' AND deleted_at IS NULL ORDER BY ${CONTACT_ORDER}`,
         compact
       )
     );
@@ -648,14 +648,14 @@ const createContactStore = (
     if (e164 === "") return [];
     const cards = contactsOf(
       all<ContactRow>(
-        `SELECT * FROM party_contact WHERE phone_e164 = ? AND deleted_at IS NULL ORDER BY ${CONTACT_ORDER}`,
+        `SELECT * FROM party_contact WHERE phone_e164 = ? AND phone_e164 <> '' AND deleted_at IS NULL ORDER BY ${CONTACT_ORDER}`,
         e164
       )
     ).map((contact) => ({ contact, person: null }));
     const people = all<PersonRow>(
       `SELECT p.* FROM party_contact_person p
        JOIN party_contact c ON c.id = p.contact_id AND c.deleted_at IS NULL
-       WHERE p.phone_e164 = ? AND p.deleted_at IS NULL
+       WHERE p.phone_e164 = ? AND p.phone_e164 <> '' AND p.deleted_at IS NULL
        ORDER BY c.status, c.name_sort, p.id`,
       e164
     ).map((row) => ({
@@ -679,7 +679,7 @@ const createContactStore = (
     if (personNo !== "")
       note(
         all(
-          "SELECT id FROM party_contact WHERE person_no_key = ? AND deleted_at IS NULL",
+          "SELECT id FROM party_contact WHERE person_no_key = ? AND person_no_key <> '' AND deleted_at IS NULL",
           personNo
         ),
         "personNo"
@@ -688,7 +688,7 @@ const createContactStore = (
     if (taxNumber !== "" && taxNumber !== UNKNOWN_TCKN)
       note(
         all(
-          "SELECT id FROM party_contact WHERE tax_number = ? AND deleted_at IS NULL",
+          "SELECT id FROM party_contact WHERE tax_number = ? AND tax_number <> '' AND deleted_at IS NULL",
           taxNumber
         ),
         "taxNumber"
@@ -697,10 +697,10 @@ const createContactStore = (
     if (e164 !== "")
       note(
         all(
-          `SELECT id FROM party_contact WHERE phone_e164 = ? AND deleted_at IS NULL
+          `SELECT id FROM party_contact WHERE phone_e164 = ? AND phone_e164 <> '' AND deleted_at IS NULL
            UNION SELECT p.contact_id AS id FROM party_contact_person p
            JOIN party_contact c ON c.id = p.contact_id AND c.deleted_at IS NULL
-           WHERE p.phone_e164 = ? AND p.deleted_at IS NULL`,
+           WHERE p.phone_e164 = ? AND p.phone_e164 <> '' AND p.deleted_at IS NULL`,
           e164,
           e164
         ),
@@ -762,11 +762,11 @@ const createContactStore = (
     if (text === "") return null;
     const row =
       get<ContactRow>(
-        "SELECT * FROM party_contact WHERE card_no = ? AND deleted_at IS NULL",
+        "SELECT * FROM party_contact WHERE card_no = ? AND card_no <> '' AND deleted_at IS NULL",
         text
       ) ??
       get<ContactRow>(
-        "SELECT * FROM party_contact WHERE qr_code = ? AND deleted_at IS NULL",
+        "SELECT * FROM party_contact WHERE qr_code = ? AND qr_code <> '' AND deleted_at IS NULL",
         text
       );
     return row === undefined ? null : (contactsOf([row])[0] as Contact);
@@ -885,7 +885,7 @@ const createContactStore = (
         (taxNumber === "" || taxNumber === UNKNOWN_TCKN
           ? undefined
           : get<{ id: string }>(
-              "SELECT id FROM party_contact WHERE tax_number = ? AND deleted_at IS NULL ORDER BY status, id LIMIT 1",
+              "SELECT id FROM party_contact WHERE tax_number = ? AND tax_number <> '' AND deleted_at IS NULL ORDER BY status, id LIMIT 1",
               taxNumber
             )?.id) ??
         (name === ""
