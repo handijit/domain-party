@@ -342,6 +342,7 @@ const movement = defineTable({
       link: true,
     },
     created_by: { type: "text", nullable: true, specName: "olusturan" },
+    part_id: { type: "text", nullable: true },
   },
   description:
     "The ledger: movements written to an account, only ever added; a mistake is reversed.",

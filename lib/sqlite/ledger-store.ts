@@ -180,8 +180,6 @@ type BalanceRow = {
 type LedgerStore = {
   ledger: LedgerApi;
   core: {
-    insert: (movement: Prepared, origin: MovementOrigin) => Movement;
-    reverseMovement: (original: Movement, options: ReverseOptions) => Movement;
     settleAccount: DebtLedger["settleAccount"];
     /** Takes a match back; its exchange difference goes on `differenceOn` (default its own day). */
     unallocate: (allocationId: AllocationId, differenceOn?: string) => void;
@@ -1613,24 +1611,49 @@ const createLedgerStore = (
       throw new RangeError(
         `ledger.settlements: at most 5000 sources at once, received ${String(sourceIds.length)}`
       );
-    const found = new Map(
-      all<MovementRow & { last_paid_on: string | null; paid_base: number }>(
-        `${MOVEMENT_SELECT.replace(
-          "SELECT ",
-          `SELECT (SELECT MAX(al.date) FROM party_allocation al
+    type PaidRow = MovementRow & {
+      last_paid_on: string | null;
+      paid_base: number;
+    };
+    const found = new Map<string, PaidRow>();
+    for (const row of all<PaidRow>(
+      `${MOVEMENT_SELECT.replace(
+        "SELECT ",
+        `SELECT (SELECT MAX(al.date) FROM party_allocation al
              WHERE (al.debit_id = m.id OR al.credit_id = m.id)
                AND al.reversal_of IS NULL AND al.reversed_by IS NULL) AS last_paid_on,
              (SELECT COALESCE(SUM(CASE WHEN al.debit_id = m.id THEN al.debit_base
                 ELSE al.credit_base END), 0) FROM party_allocation al
              WHERE (al.debit_id = m.id OR al.credit_id = m.id)
                AND al.reversal_of IS NULL AND al.reversed_by IS NULL) AS paid_base, `
-        )}
+      )}
          WHERE m.source_type = ? AND m.source_id IN (SELECT value FROM json_each(?))
-           AND m.reversal_of IS NULL AND m.reversed_by IS NULL`,
-        sourceType,
-        JSON.stringify(sourceIds)
-      ).map((row) => [row.source_id as string, row])
-    );
+           AND m.reversal_of IS NULL AND m.reversed_by IS NULL
+         ORDER BY m.part_id IS NOT NULL, m.id`,
+      sourceType,
+      JSON.stringify(sourceIds)
+    )) {
+      const sourceId = row.source_id as string;
+      const first = found.get(sourceId);
+      // The parts of one account are one settlement (a merge of two accounts kept them apart).
+      found.set(
+        sourceId,
+        first === undefined || first.account_id !== row.account_id
+          ? row
+          : {
+              ...first,
+              amount: first.amount + row.amount,
+              amount_base: first.amount_base + row.amount_base,
+              open_amount: first.open_amount + row.open_amount,
+              paid_base: first.paid_base + row.paid_base,
+              last_paid_on:
+                [first.last_paid_on, row.last_paid_on]
+                  .filter((day) => day !== null)
+                  .sort()
+                  .at(-1) ?? null,
+            }
+      );
+    }
     const rows: SourceSettlement[] = [];
     // Each currency's totals apart (data contract §4.1), and the lira values across them.
     const totals = new Map<string, { amount: number; paid: number }>();
@@ -1846,12 +1869,7 @@ const createLedgerStore = (
   };
   return {
     ledger,
-    core: {
-      insert,
-      reverseMovement,
-      settleAccount: debts.settleAccount,
-      unallocate,
-    },
+    core: { settleAccount: debts.settleAccount, unallocate },
   };
 };
 

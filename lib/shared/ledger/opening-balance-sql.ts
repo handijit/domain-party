@@ -12,7 +12,8 @@ const openingBalanceSql = (
   const [plus, minus] =
     side === "debit" ? ["debit", "credit"] : ["credit", "debit"];
   return `MAX(0, COALESCE((SELECT SUM(CASE m.side WHEN '${plus}' THEN m.amount WHEN '${minus}' THEN -m.amount END)
-    FROM party_movement m WHERE m.source_type = 'party.account' AND m.account_id = ${accountId}
+    FROM party_movement m WHERE m.source_type = 'party.account' AND m.source_id = ${accountId}
+      AND m.account_id = m.source_id
       AND m.reversal_of IS NULL AND m.reversed_by IS NULL), 0))`;
 };
 

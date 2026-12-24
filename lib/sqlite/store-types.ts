@@ -462,13 +462,16 @@ type LedgerApi = LedgerService & {
    */
   setSourceDebts: (input: SourceDebtsInput) => Map<AccountId, SourceDebtResult>;
   /**
-   * The live debts of a source, one per paying account, in the order posted: the amount, what
+   * The live debts of a source, one per paying account (a merge of two that paid leaves both), in the order posted: the amount, what
    * is still open of it (0: paid) and its payment day.
    */
   sourceDebts: (key: SourceKey) => OpenDebt[];
   /** `setSourceDebt` at 0: the source was cancelled. */
   removeSourceDebt: (key: SourceDebtKey) => SourceDebtResult;
-  /** The source's live movement on this account, or null. */
+  /**
+   * The source's live movement on this account, or null. Of an account another was merged into it is
+   * the first of its parts with the amounts of all; each part to pay is a row of `sourceDebts`.
+   */
   findSourceDebt: (key: SourceDebtKey) => Movement | null;
   /**
    * The account's opening balance (devir), or null: after a merge the sum of both cards' devirs,

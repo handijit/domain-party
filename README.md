@@ -387,10 +387,11 @@ deposit come from the host: this package imports neither the documents nor the t
 
 `contacts.merge` leaves the card with both cards' accounts. With the store's `onAccountMerge(from, to)`
 the two cards' own accounts of one currency become one (`accounts.merge` does it for two accounts
-of a card): the movements keep their ids and days, each devir its own row, members and payment days come
+of a card): the movements keep their ids and days, each devir and each part of a debt both accounts owed
+(`setSourceDebts`) its own row, members and payment days come
 over, and the account is settled oldest first; an exchange difference of that is dated today. So a merge and
-its taking back pass a closed period and leave its figures alone. Only parts of one record both accounts owed
-(`setSourceDebts`) become one movement, on the earlier day; a closed day refuses that. A family's, a household's or a unit's account stays
+its taking back pass a closed period and leave its figures alone. The debt set again counts its
+parts together and puts one row in their place only when the total changes. A family's, a household's or a unit's account stays
 its own. The hook moves every account column the other modules keep, in the same transaction; a module
 left out would still name the removed account.
 

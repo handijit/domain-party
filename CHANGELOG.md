@@ -24,14 +24,17 @@ All notable changes to this package are documented here. The format follows
 
 ### Changed
 
-- Two cards merged keep a devir each, on the day it was written, in place of one for both; the exchange differences
-  of the merge are dated today. A merge and its taking back therefore work after the month was closed and leave its
-  figures as they were. A host that reads a devir by its source reads `openingBalance` or `openingBalanceSql` instead.
+- Two cards merged keep every movement as it was written: a devir each, and each its part of a debt both owed
+  (`setSourceDebts`), in place of one row for both. The debt set again counts the parts together: the same total writes
+  nothing, another one puts one row in their place, 0 removes them all. `findSourceDebt` and `settlements` answer the
+  sum, `sourceDebts` each part. The exchange differences of the merge are dated today. A merge and its taking back therefore work after the month was closed and leave its
+  figures as they were. A host that reads a devir by its source reads `openingBalance` or `openingBalanceSql` instead, and one that
+  reads a debt by its source and account in SQL adds the rows up.
 - The statement's period has a wider box and stays on one line.
 - The reconciliation letter and the account statement say whose each running balance is ("154.400,00 Alacaklı") instead
   of a sign. A template a user changed keeps reading `balance` and `opening`.
-- Looking for a card being entered again reads an index for the e-mail, and the devirs have one of their own (schema 7; the
-  migration runs by itself).
+- Looking for a card being entered again reads an index for the e-mail, and a movement that came over by a merge
+  is marked (`party_movement.part_id`; schema 7, the migration runs by itself).
 
 ## [1.19.0] - 2026-12-24
 

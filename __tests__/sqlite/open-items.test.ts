@@ -177,7 +177,8 @@ describe("an open item's own side, days and kind", () => {
       stored(db).map((row) => [row["account_id"], row["open_amount"]])
     ).toEqual(
       expect.arrayContaining([
-        [first, 1400],
+        [first, 1000],
+        [first, 400],
         [first, 300],
       ])
     );

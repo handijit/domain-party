@@ -1,6 +1,6 @@
 import { isCalendarDate } from "@handijitcom/data";
 import type { SqlValue } from "@handijitcom/data/sqlite";
-import { BASE_CURRENCY } from "@handijitcom/decimal";
+import { BASE_CURRENCY, mulDiv } from "@handijitcom/decimal";
 import type { Kurus, Rate6 } from "@handijitcom/decimal";
 import {
   buildAccountStatement,
@@ -198,23 +198,49 @@ const createDebtLedger = (
     return day;
   };
 
-  const findLive = (
+  /** A source's live movements on an account: its own, then those a merge brought beside it. */
+  const liveOf = (
     sourceType: string,
     sourceId: string,
     accountId: string
-  ): Movement | null => {
-    const row = get<MovementRow>(
+  ): Movement[] =>
+    all<MovementRow>(
       `${MOVEMENT_SELECT} WHERE m.source_type = ? AND m.source_id = ? AND m.account_id = ?
-         AND ${LIVE}`,
+         AND ${LIVE} ORDER BY m.part_id IS NOT NULL, m.id`,
       sourceType,
       sourceId,
       accountId
-    );
-    return row === undefined ? null : toMovement(row);
+    ).map(toMovement);
+
+  /** Those movements as one: the first, with the amounts of all by their side at their average rate. */
+  const wholeOf = (rows: readonly Movement[]): Movement | null => {
+    const [main] = rows;
+    if (main === undefined || rows.length === 1) return main ?? null;
+    const sum = (of: "amount" | "amountBase" | "openAmount"): number =>
+      rows.reduce(
+        (total, row) => total + (row.side === "debit" ? row[of] : -row[of]),
+        0
+      );
+    // Debts of a foreign account keep the lira value they have together.
+    const isOneSided = rows.every(({ side }) => side === main.side);
+    let taken = 0;
+    let rate: number = main.rate;
+    for (const row of isOneSided ? rows : []) {
+      taken += row.amount;
+      rate += mulDiv(row.rate - rate, row.amount, taken);
+    }
+    return {
+      ...main,
+      rate: rate as Rate6,
+      side: sum("amount") < 0 ? "credit" : "debit",
+      amount: Math.abs(sum("amount")) as Kurus,
+      amountBase: Math.abs(sum("amountBase")) as Kurus,
+      openAmount: Math.abs(sum("openAmount")) as Kurus,
+    };
   };
 
   const findSourceDebt = ({ accountId, sourceType, sourceId }: SourceDebtKey) =>
-    findLive(sourceType, sourceId, accountId);
+    wholeOf(liveOf(sourceType, sourceId, accountId));
 
   // ------------------------------------------------------------------------ settling ---
   const openByAge = (accountId: string, side: MovementSide): Movement[] =>
@@ -406,6 +432,18 @@ const createDebtLedger = (
     movement.reference === prepared.reference &&
     movement.description === prepared.description;
 
+  const isSameTotal = (
+    whole: Movement,
+    prepared: Prepared,
+    { rate }: DebtSpec
+  ): boolean =>
+    whole.amount === prepared.amount &&
+    whole.side === prepared.side &&
+    whole.date === prepared.date &&
+    whole.reference === prepared.reference &&
+    whole.description === prepared.description &&
+    (rate === undefined || whole.rate === rate);
+
   const factsOf = (movement: Movement) => ({
     accountId: movement.accountId,
     sourceType: movement.sourceType,
@@ -427,7 +465,8 @@ const createDebtLedger = (
         issues.push({ field: "amount", message: errors.debtAmountInvalid });
       if (issues.length > 0) throw invalid(issues);
       if (typeof spec.dueOn === "string") checkDueOn(spec.dueOn, spec.date);
-      const current = findLive(spec.sourceType, spec.sourceId, account.id);
+      const rows = liveOf(spec.sourceType, spec.sourceId, account.id);
+      const current = wholeOf(rows);
       if (current !== null && spec.sideFixed && current.side !== spec.side)
         throw partyError(texts, "sourceDebtConflict");
       if (spec.amount === 0) {
@@ -438,9 +477,11 @@ const createDebtLedger = (
             previous: null,
             allocations: [],
           };
-        const due = dueRowOf(current.id);
-        if (due !== undefined) stores.itemDue.remove(due.id, due.version);
-        core.reverseMovement(current, {});
+        for (const row of rows) {
+          const due = dueRowOf(row.id);
+          if (due !== undefined) stores.itemDue.remove(due.id, due.version);
+          core.reverseMovement(row, {});
+        }
         const allocations = settleAccount(account.id);
         tell(
           { type: "party.debt.removed", previous: current },
@@ -472,18 +513,30 @@ const createDebtLedger = (
         reference: spec.reference,
         description: spec.description,
       });
-      if (current !== null && sameAs(current, prepared)) {
-        if (spec.dueOn !== undefined) writeDue(current, spec.dueOn);
+      // Of a merged account: the same total leaves each part as it was written.
+      const isSame =
+        rows.length > 1
+          ? isSameTotal(current as Movement, prepared, spec)
+          : current !== null && sameAs(current, prepared);
+      if (isSame) {
+        if (spec.dueOn !== undefined)
+          for (const row of rows)
+            if (row.side === "debit") writeDue(row, spec.dueOn);
         return {
           change: "none",
-          movement: core.requireMovement(current.id),
+          movement: findSourceDebt(spec),
           previous: current,
           allocations: [],
         };
       }
-      if (current !== null) core.reverseMovement(current, {});
+      // Of several parts the earliest payment day goes on.
+      const [carried, ...others] = rows
+        .map(({ id }) => dueRowOf(id))
+        .filter((due) => due !== undefined)
+        .sort((a, b) => a.due_on.localeCompare(b.due_on));
+      for (const due of others) stores.itemDue.remove(due.id, due.version);
+      for (const row of rows) core.reverseMovement(row, {});
       const inserted = core.insert(prepared, spec.origin);
-      const carried = current === null ? undefined : dueRowOf(current.id);
       // An opening credit has no payment day: the one its debt had goes with it.
       if (carried !== undefined && spec.side === "credit")
         stores.itemDue.remove(carried.id, carried.version);
@@ -575,7 +628,7 @@ const createDebtLedger = (
 
   const removeSourceDebt = (key: SourceDebtKey): SourceDebtResult =>
     ctx.transaction(() => {
-      const current = findLive(key.sourceType, key.sourceId, key.accountId);
+      const current = findSourceDebt(key);
       return setSourceDebt({
         ...key,
         amount: 0 as Kurus,
@@ -583,29 +636,15 @@ const createDebtLedger = (
       });
     });
 
-  /** The account's live devirs: its own first, then those of the cards merged into it. */
-  const openingsOf = (accountId: string): Movement[] =>
-    all<MovementRow>(
-      `${MOVEMENT_SELECT} WHERE m.source_type = '${PARTY_RECORD_TYPES.account}'
-         AND m.account_id = ? AND ${LIVE} ORDER BY m.source_id <> m.account_id, m.id`,
-      accountId
-    ).map(toMovement);
-
   const openingBalance = (accountId: AccountId): OpeningBalance | null => {
-    const rows = openingsOf(accountId);
-    const [main] = rows;
-    if (main === undefined) return null;
-    const total = rows.reduce(
-      (sum, row) => sum + (row.side === "debit" ? row.amount : -row.amount),
-      0
-    );
-    return {
-      amount: Math.abs(total) as Kurus,
-      side: total < 0 ? "credit" : "debit",
-      date: main.date,
-      rate: main.rate,
-      rateDate: main.rateDate,
-    };
+    const whole = findSourceDebt({
+      accountId,
+      sourceType: PARTY_RECORD_TYPES.account,
+      sourceId: accountId,
+    });
+    if (whole === null) return null;
+    const { amount, date, rate, rateDate, side } = whole;
+    return { amount, date, rate, rateDate, side };
   };
 
   const setOpeningBalance = (input: OpeningBalanceInput): SourceDebtResult => {
@@ -614,59 +653,22 @@ const createDebtLedger = (
       throw new TypeError(
         "ledger.setOpeningBalance: an opening credit has no payment day; leave dueOn out"
       );
-    const set = (): SourceDebtResult =>
-      upsert({
-        accountId: input.accountId,
-        // The account is the opening balance's source; a merged card's own stands beside it.
-        sourceType: PARTY_RECORD_TYPES.account,
-        sourceId: input.accountId,
-        kind: "opening",
-        side,
-        sideFixed: false,
-        origin: "opening",
-        amount: input.amount,
-        date: input.date,
-        reference: "",
-        description: (input.description ?? "").trim(),
-        dueOn: input.dueOn,
-        rate: input.rate,
-        rateDate: input.rateDate,
-      });
-    return ctx.transaction(() => {
-      const rows = openingsOf(input.accountId);
-      const now = openingBalance(input.accountId);
-      const main = rows[0];
-      const merged = rows.filter(
-        ({ sourceId }) => sourceId !== input.accountId
-      );
-      if (now === null || main === undefined || merged.length === 0)
-        return set();
-      // Of a merged account: the same total leaves each devir as it was written.
-      if (
-        now.amount === input.amount &&
-        (now.amount === 0 || now.side === side) &&
-        now.date === input.date &&
-        (input.rate === undefined || input.rate === now.rate)
-      ) {
-        if (input.dueOn !== undefined)
-          for (const row of rows)
-            if (row.side === "debit") writeDue(row, input.dueOn);
-        return {
-          change: "none",
-          movement: core.requireMovement(main.id),
-          previous: main,
-          allocations: [],
-        };
-      }
-      for (const row of merged) {
-        const due = dueRowOf(row.id);
-        if (due !== undefined) stores.itemDue.remove(due.id, due.version);
-        core.reverseMovement(row, {});
-      }
-      const result = set();
-      return result.change === "none"
-        ? { ...result, allocations: settleAccount(input.accountId) }
-        : result;
+    return upsert({
+      accountId: input.accountId,
+      // The account is the opening balance's source.
+      sourceType: PARTY_RECORD_TYPES.account,
+      sourceId: input.accountId,
+      kind: "opening",
+      side,
+      sideFixed: false,
+      origin: "opening",
+      amount: input.amount,
+      date: input.date,
+      reference: "",
+      description: (input.description ?? "").trim(),
+      dueOn: input.dueOn,
+      rate: input.rate,
+      rateDate: input.rateDate,
     });
   };
 

@@ -354,6 +354,109 @@ describe("contacts.unmerge", () => {
         }
       }
     );
+
+    /** One record's debt on both cards, as a host sets it for whoever its rows name. */
+    const shared = () => {
+      const w = world();
+      const [keep, gone] = [w.card("Ada"), w.card("Ada")];
+      const charge = (debts: readonly (readonly [Card, number])[]) => {
+        const owed = new Map<AccountId, ReturnType<typeof k>>();
+        for (const [{ account }, amount] of debts)
+          owed.set(account, k((owed.get(account) ?? 0) + amount));
+        return w.store.ledger.setSourceDebts({
+          sourceType: WORK,
+          sourceId: sourceId(1),
+          date: "2026-10-10",
+          debts: owed,
+        });
+      };
+      charge([
+        [keep, 10_000],
+        [gone, 15_000],
+      ]);
+      const parts = () =>
+        w.store.ledger
+          .sourceDebts({ sourceType: WORK, sourceId: sourceId(1) })
+          .map(({ dueOn, movement }) => [movement.amount, dueOn]);
+      const [, second] = w.store.ledger.sourceDebts({
+        sourceType: WORK,
+        sourceId: sourceId(1),
+      });
+      w.store.ledger.setDue({
+        movementId: second?.movement.id as never,
+        dueOn: "2026-11-15",
+      });
+      return { ...w, charge, gone, keep, parts };
+    };
+
+    test("the parts of one record's debt stay apart, and go back", () => {
+      const w = shared();
+      const { gone, keep, store } = w;
+      w.collect(gone, 4_000, { date: "2026-10-20" });
+      const before = w.shown(keep, gone);
+      const written = october(w);
+      w.lock("2026-10-31");
+      w.merge(keep, gone);
+      // Set again as it is: nothing is written, though the day is closed.
+      expect(
+        w
+          .charge([
+            [keep, 10_000],
+            [keep, 15_000],
+          ])
+          .get(keep.account)
+      ).toMatchObject({ change: "none", movement: { amount: 25_000 } });
+      expect(w.parts()).toEqual([
+        [10_000, null],
+        [15_000, "2026-11-15"],
+      ]);
+      expect(october(w)).toEqual(written);
+      store.contacts.unmerge({ mergeId: gone.id });
+      expect(w.shown(keep, gone)).toEqual(before);
+      expect(october(w)).toEqual(written);
+      w.expectSound();
+    });
+
+    test("a debt in parts is corrected and cancelled whole, once its month is open", () => {
+      const w = shared();
+      const { gone, keep, store } = w;
+      w.collect(gone, 4_000, { date: "2026-11-05" });
+      w.lock("2026-10-31");
+      w.merge(keep, gone);
+      const correct = () =>
+        w.charge([
+          [keep, 10_000],
+          [keep, 12_000],
+        ]);
+      expect(correct).toThrow("locked");
+      expect(store.ledger.balance(keep.account).balance).toBe(21_000);
+      w.lock("");
+      expect(correct().get(keep.account)).toMatchObject({
+        change: "changed",
+        previous: { amount: 25_000, openAmount: 21_000 },
+      });
+      expect(w.parts()).toEqual([[22_000, "2026-11-15"]]);
+      expect(store.ledger.balance(keep.account).balance).toBe(18_000);
+      w.expectSound();
+      expect(w.charge([]).get(keep.account)?.change).toBe("removed");
+      expect(w.parts()).toEqual([]);
+      expect(store.ledger.balance(keep.account).balance).toBe(-4_000);
+      w.expectSound();
+    });
+
+    test("a debt in parts is cancelled whole without a correction", () => {
+      const w = shared();
+      w.merge(w.keep, w.gone);
+      expect(w.charge([]).get(w.keep.account)).toMatchObject({
+        change: "removed",
+        previous: { amount: 25_000 },
+      });
+      expect(w.store.ledger.balance(w.keep.account).balance).toBe(0);
+      expect(w.store.ledger.openDebts({ accountId: w.keep.account })).toEqual(
+        []
+      );
+      w.expectSound();
+    });
   });
 
   test("without the host's hook only the card and its accounts go back", () => {

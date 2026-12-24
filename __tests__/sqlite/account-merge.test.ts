@@ -171,7 +171,7 @@ describe("merging two cards", () => {
     ).toMatchObject({ code: "WRONG_STATUS", reason: "accountMerged" });
   });
 
-  test("a work both accounts pay a part of becomes one debt; an account in another currency moves", () => {
+  test("a work both accounts pay a part of stays two parts of one debt; an account in another currency moves", () => {
     const w = world();
     const { store, card } = w;
     const keep = card();
@@ -191,7 +191,32 @@ describe("merging two cards", () => {
       store.ledger
         .sourceDebts({ sourceType: WORK, sourceId: sourceId(1) })
         .map((row) => [row.movement.accountId, row.movement.amount])
-    ).toEqual([[keep.account, 25_000]]);
+    ).toEqual([
+      [keep.account, 10_000],
+      [keep.account, 15_000],
+    ]);
+    expect(
+      store.ledger.settlements({
+        sourceType: WORK,
+        sourceIds: [sourceId(1)],
+      })
+    ).toMatchObject({ amount: 25_000, open: 25_000, rows: [{ paid: 0 }] });
+    collect(store, keep.account, 4_000);
+    expect(
+      store.ledger.settlements({
+        sourceType: WORK,
+        sourceIds: [sourceId(1)],
+      }).rows
+    ).toMatchObject([{ paid: 4_000, open: 21_000, lastPaidOn: "2026-11-05" }]);
+    collect(store, keep.account, 8_000);
+    expect(
+      store.ledger.settlements({
+        sourceType: WORK,
+        sourceIds: [sourceId(1)],
+      })
+    ).toMatchObject({
+      rows: [{ amount: 25_000, paid: 12_000, lastPaidOn: "2026-11-05" }],
+    });
     expect(
       store.accounts.forContact(keep.contact.id).map((row) => row.id)
     ).toEqual([keep.account, dollars.id]);
@@ -289,9 +314,44 @@ describe("accounts.merge", () => {
     merge(even);
     expect(even.store.ledger.balance(even.keep).balance).toBe(0);
     expect(
-      even.store.ledger.accountStatement({ accountId: even.keep }).rows
-    ).toEqual([]);
+      even.store.ledger
+        .accountStatement({ accountId: even.keep })
+        .rows.map(({ credit, debit }) => debit - credit)
+        .sort()
+    ).toEqual([-10_000, 10_000]);
     expectSound(even);
+  });
+
+  test("devirs of both sides are one balance, set again as one", () => {
+    const { store, ...w } = pair();
+    opening(store, w.keep, 25_000);
+    opening(store, w.gone, 10_000, { side: "credit" });
+    merge({ store, ...w });
+    expect(store.ledger.openingBalance(w.keep)).toMatchObject({
+      amount: 15_000,
+      side: "debit",
+    });
+    expect(opening(store, w.keep, 15_000, { dueOn: "2026-12-01" }).change).toBe(
+      "none"
+    );
+    expect(store.ledger.openDebts({ accountId: w.keep })).toMatchObject([
+      { dueOn: "2026-12-01", movement: { openAmount: 15_000 } },
+    ]);
+    expect(
+      opening(store, w.keep, 5_000, { side: "credit" }).movement
+    ).toMatchObject({ amount: 5_000, side: "credit" });
+    expect(store.ledger.balance(w.keep).balance).toBe(-5_000);
+    expectSound({ store, ...w });
+
+    const owing = pair();
+    opening(owing.store, owing.keep, 10_000);
+    opening(owing.store, owing.gone, 25_000, { side: "credit" });
+    merge(owing);
+    expect(owing.store.ledger.openingBalance(owing.keep)).toMatchObject({
+      amount: 15_000,
+      side: "credit",
+    });
+    expect(owing.store.ledger.openingBalance(owing.gone)).toBeNull();
   });
 
   test("two debts in a foreign currency keep their lira value", () => {
@@ -314,9 +374,17 @@ describe("accounts.merge", () => {
     ).toMatchObject({
       amount: 40_000,
       rate: r(43_000_000),
-      rateDate: "2026-11-02",
+      rateDate: "2026-11-01",
       amountBase: 1_720_000,
     });
+    // The same total at another rate is a correction.
+    expect(
+      work(w.store, w.keep, 7, 40_000, {
+        date: "2026-11-01",
+        rate: r(41_000_000),
+        rateDate: "2026-11-01",
+      }).change
+    ).toBe("changed");
     expectSound(w);
   });
 
