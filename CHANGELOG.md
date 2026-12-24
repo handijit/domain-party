@@ -6,6 +6,16 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.17.0] - 2026-12-24
+
+### Fixed
+
+- The statement of one the company buys from headed what they billed "Ödenen" and called them "Müşteri". With
+  `isSupplier: true` in `accountStatementData` and `accountStatementFile` the page and the Excel file read
+  "Ödenen", "Alacak" and "Kalan", and the party is "Tedarikçi" (`supplierStatement` of the texts;
+  `supplierLabel` of `accountStatementTemplate` for another word, such as "Araç sahibi"). Without it nothing
+  changes, and a statement kept before prints as it did.
+
 ## [1.16.1] - 2026-12-24
 
 ### Fixed

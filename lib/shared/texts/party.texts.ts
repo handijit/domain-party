@@ -413,6 +413,14 @@ const PARTY_TEXTS = {
       "Kayıtlarımıza göre {day} günü itibarıyla bakiyeniz yukarıdaki gibidir. Mutabık değilseniz 15 gün içinde bildirmenizi rica ederiz.",
     reversal: "Ters kayıt",
   },
+  supplierStatement: {
+    party: "Tedarikçi",
+    paid: "Ödenen",
+    billed: "Alacak",
+    left: "Kalan",
+    paidTotal: "Ödenen toplamı",
+    billedTotal: "Alacak toplamı",
+  },
   accountStatement: {
     title: "Hesap dökümü",
     party: "Müşteri",

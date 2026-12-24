@@ -24,6 +24,11 @@ type AccountStatementDocumentInput = {
   customer: { name: string; phone: string | null };
   /** `YYYY-MM-DD`: the last day of a period without an end. */
   today: string;
+  /**
+   * The account of one the company buys from (a supplier, the owner of goods on consignment): what
+   * they billed is their "Alacak" and what was paid to them the "Ödenen" (1.17). Default false.
+   */
+  isSupplier?: boolean;
   texts?: PartyTexts;
 };
 /** The data the customer's statement template (`accountStatementTemplate`) reads. */
@@ -41,6 +46,8 @@ type AccountStatementDocumentData = {
   closing: string;
   /** What the account closes with when it is the customer's own, whose label then says so. */
   closingCredit: string | null;
+  /** The page takes a supplier's words (`supplierStatement` of the texts). */
+  isSupplier: boolean;
 };
 
 /**
@@ -51,6 +58,7 @@ const accountStatementData = ({
   statement,
   customer,
   today,
+  isSupplier = false,
   texts = PARTY_TEXTS,
 }: AccountStatementDocumentInput): AccountStatementDocumentData => {
   const { from, to, currency } = statement;
@@ -75,6 +83,7 @@ const accountStatementData = ({
       statement.closing < 0
         ? formatMoney(-statement.closing as Kurus, currency)
         : null,
+    isSupplier,
   };
 };
 
@@ -91,6 +100,8 @@ type AccountStatementTemplateOptions = {
   key?: string;
   /** What the account's owner is called ("Müşteri", "Danışan", "Veli"); default the texts'. */
   partyLabel?: string;
+  /** What a supplier is called ("Araç sahibi"); default the texts' "Tedarikçi" (1.17). */
+  supplierLabel?: string;
   /** A sentence under the totals (how the engine's debts arise); default none. */
   note?: string;
   texts?: PartyTexts;
@@ -104,28 +115,36 @@ type AccountStatementTemplateOptions = {
 const accountStatementTemplate = ({
   key = ACCOUNT_STATEMENT_TEMPLATE_KEY,
   partyLabel,
+  supplierLabel,
   note,
   texts = PARTY_TEXTS,
 }: AccountStatementTemplateOptions = {}): TemplateDefinition => {
   const words = texts.accountStatement;
   const columns = texts.columns;
   const party = partyLabel ?? words.party;
+  const theirs = texts.supplierStatement;
+  const supplier = supplierLabel ?? theirs.party;
+  /** The page's own word, or the one a supplier reads in its place. */
+  const either = (word: string, supplierWord: string): string =>
+    `{{#if isSupplier}}${text(supplierWord)}{{else}}${text(word)}{{/if}}`;
+  const labelled = (label: string, value: string, look = ""): string =>
+    `<div class="hd-field${look}"><div class="hd-field__label">${label}</div><div class="hd-field__value">${value}</div></div>`;
   const field = (label: string, value: string, look = ""): string =>
-    `<div class="hd-field${look}"><div class="hd-field__label">${text(label)}</div><div class="hd-field__value">${value}</div></div>`;
+    labelled(text(label), value, look);
   return {
     key,
     name: words.title,
     kind: "report",
     paper: "A4",
-    source: `${NAMED_LETTERHEAD}<div class="hd-section">01 · ${text(toUpperTr(party))}</div>
+    source: `${NAMED_LETTERHEAD}<div class="hd-section">01 · ${either(toUpperTr(party), toUpperTr(supplier))}</div>
 <div class="hd-boxes">
-${field(party, "{{customer.name}}", " hd-field--2")}
+${labelled(either(party, supplier), "{{customer.name}}", " hd-field--2")}
 ${field(columns.phone, '{{customer.phone | phone | default:"–"}}')}
 ${field(texts.statement.period, "{{period}}", " hd-field--key")}
 </div>
 <div class="hd-section">02 · ${text(toUpperTr(words.movements))}</div>
 <table class="hd-table">
-<thead><tr><th>${text(columns.date)}</th><th>${text(words.document)}</th><th class="num">${text(columns.debit)}</th><th class="num">${text(words.paid)}</th><th class="num">${text(words.owed)}</th></tr></thead>
+<thead><tr><th>${text(columns.date)}</th><th>${text(words.document)}</th><th class="num">${either(columns.debit, theirs.paid)}</th><th class="num">${either(words.paid, theirs.billed)}</th><th class="num">${either(words.owed, theirs.left)}</th></tr></thead>
 <tbody>
 <tr><td></td><td>${text(words.carried)}</td><td class="num"></td><td class="num"></td><td class="num">{{opening}}</td></tr>
 {{#each rows as row}}
@@ -136,8 +155,8 @@ ${field(texts.statement.period, "{{period}}", " hd-field--key")}
 </tbody>
 </table>
 <table class="hd-totals">
-<tr><td>${text(words.debitTotal)}</td><td class="num">{{totals.debit | money:currency}}</td></tr>
-<tr><td>${text(words.paidTotal)}</td><td class="num">{{totals.credit | money:currency}}</td></tr>
+<tr><td>${either(words.debitTotal, theirs.paidTotal)}</td><td class="num">{{totals.debit | money:currency}}</td></tr>
+<tr><td>${either(words.paidTotal, theirs.billedTotal)}</td><td class="num">{{totals.credit | money:currency}}</td></tr>
 {{#if closingCredit}}<tr><td>${text(words.closingCredit)}</td><td class="num">{{closingCredit}}</td></tr>{{else}}<tr><td>${text(words.closing)}</td><td class="num">{{closing}}</td></tr>{{/if}}
 </table>
 ${note === undefined ? "" : `<p class="hd-note">${text(note)}</p>\n`}{{> footer}}`,
@@ -196,17 +215,21 @@ const ACCOUNT_LINE_PARTIAL = accountLinePartial();
 /** What `accountStatementFile` takes. */
 type AccountStatementFileInput = Pick<
   AccountStatementDocumentInput,
-  "statement" | "today" | "texts"
+  "statement" | "today" | "isSupplier" | "texts"
 >;
 
 /** The customer's statement as an Excel file: its name and its one sheet. */
 const accountStatementFile = ({
   statement,
   today,
+  isSupplier = false,
   texts = PARTY_TEXTS,
 }: AccountStatementFileInput): { fileName: string; tables: DataTable[] } => {
   const { from, to, currency } = statement;
   const words = texts.accountStatement;
+  const heads = isSupplier
+    ? texts.supplierStatement
+    : { paid: texts.columns.debit, billed: words.paid, left: words.owed };
   // A money cell has two decimals; gold and the yen have their own.
   const money = minorUnitOf(currency) === 2 ? "money" : "number";
   const owed = (balance: Kurus): string =>
@@ -219,9 +242,9 @@ const accountStatementFile = ({
         columns: [
           { header: texts.columns.date, kind: "date" },
           { header: words.document, width: 30 },
-          { header: texts.columns.debit, kind: money },
-          { header: words.paid, kind: money },
-          { header: words.owed, width: 22 },
+          { header: heads.paid, kind: money },
+          { header: heads.billed, kind: money },
+          { header: heads.left, width: 22 },
         ],
         rows: [
           [null, words.carried, null, null, owed(statement.opening)],

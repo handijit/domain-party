@@ -429,6 +429,60 @@ describe("the statement's printout and file", () => {
     expect(titlesOf(data)).toEqual([]);
   });
 
+  test("a supplier reads what they billed as their own, never as paid", () => {
+    const statement = buildCustomerStatement(
+      statementOf([
+        row({ debit: k(0), credit: k(10_000), runningBalance: k(-10_000) }),
+      ])
+    );
+    const pageOf = (
+      isSupplier: boolean,
+      options?: Parameters<typeof accountStatementTemplate>[0]
+    ): string =>
+      renderDocument(
+        accountStatementTemplate(options).source,
+        accountStatementData({ statement, ...input, isSupplier }),
+        { title: "Döküm", stylesheet: "" }
+      ).html;
+    const headsOf = (html: string): string[] =>
+      [...html.matchAll(/<th[^>]*>([^<]*)<\/th>/gu)].map(
+        ([, head]) => head as string
+      );
+    const theirs = pageOf(true, { partyLabel: "Hasta" });
+    expect(headsOf(theirs)).toEqual([
+      "Tarih",
+      "Belge",
+      "Ödenen",
+      "Alacak",
+      "Kalan",
+    ]);
+    for (const words of [
+      "01 · TEDARİKÇİ",
+      "Alacak toplamı",
+      "Toplam alacağınız",
+    ])
+      expect(theirs).toContain(words);
+    expect(theirs).not.toContain("Hasta");
+    expect(pageOf(true, { supplierLabel: "Araç sahibi" })).toContain(
+      "01 · ARAÇ SAHİBİ"
+    );
+    expect(headsOf(pageOf(false))).toEqual([
+      "Tarih",
+      "Belge",
+      "Borç",
+      "Ödenen",
+      "Kalan borç",
+    ]);
+    const { tables } = accountStatementFile({
+      statement,
+      today: input.today,
+      isSupplier: true,
+    });
+    expect(tables[0]?.columns.map(({ header }) => header)).toEqual(
+      headsOf(theirs)
+    );
+  });
+
   test("the period in words, an open end up to today", () => {
     const period = (from: string | null, to: string | null) =>
       accountStatementData({
