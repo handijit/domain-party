@@ -149,7 +149,8 @@ the likely twins and why; `contacts.merge({ keepId, mergeId, mergeVersion })` mo
 the duplicate onto the card that stays (data's `mergeRecords`, `data_merge_map`). `contacts.unmerge({ mergeId })`
 takes it back (1.20) until something is written for the card that stayed; the host's rows go back too,
 read from the journal, so a host journals what it moves (every package's `moveSubject` does). `contacts.lastMerged(id)`
-names the last card merged into one, for the page that offers it.
+names the last card merged into one, for the page that offers it. A scan that opens reminders or tasks by itself runs
+in `contacts.derived(() => scan())`, so it does not stop an `unmerge`; `onContactUnmerge` runs it again after one.
 
 ## When to use it
 

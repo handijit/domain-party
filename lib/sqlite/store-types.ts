@@ -206,10 +206,17 @@ type ContactsApi = {
    * Takes a merge back (1.20): every row it moved, the host's own too (they are read from the
    * journal), goes back to the card and the account it came from, what was removed because it
    * repeated comes back, and both accounts are matched anew, oldest first. Refused (`BLOCKED`)
-   * once anything was written for the card that stayed or a moved row changed hands;
+   * once the user wrote anything for the card that stayed or a moved row changed hands;
    * `WRONG_STATUS` for a card that was not merged, or by a version before 1.20.
    */
   unmerge: (input: ContactUnmergeInput) => ContactUnmergeResult;
+  /**
+   * Runs a scan of the program's own (reminders, tasks it opens by itself) and notes in the journal
+   * that nobody wrote it (1.20): it does not stop an `unmerge`, which takes it back and calls
+   * `onContactUnmerge`. A row of it the user touched since does stop it. Never for money: what a scan
+   * writes to the ledger stops an `unmerge` as the user's own does.
+   */
+  derived: <T>(work: () => T) => T;
   /** The last card merged into this one that has not come back (1.20): what `unmerge` may take back. */
   lastMerged: (keepId: ContactId) => MergedCard | null;
   /** The card the input names by code, tax number or exact title, or a new one from it. */

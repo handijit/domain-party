@@ -470,3 +470,179 @@ test("a card is looked for by its e-mail through an index", () => {
       .join()
   ).toContain("party_contact_email_idx");
 });
+
+describe("what the program writes by itself (contacts.derived)", () => {
+  /** A host whose scan opens one task for each job of a card, and moves its tasks at a merge. */
+  const scanned = () => {
+    const runs: string[][] = [];
+    const w: ReturnType<typeof world> = world({
+      onContactMerge: (from, to) => {
+        for (const table of ["host_job", "host_task"])
+          for (const { id } of w.db
+            .prepare(`SELECT id FROM ${table} WHERE contact_id = ?`)
+            .all(from) as { id: string }[])
+            write(table, id, { contact_id: [from, to] });
+      },
+      onContactUnmerge: (back, kept) => {
+        runs.push([back, kept]);
+        scan();
+      },
+    });
+    w.db.exec(
+      "CREATE TABLE host_task (id TEXT PRIMARY KEY, contact_id TEXT, job_id TEXT, status TEXT, version INTEGER NOT NULL DEFAULT 1, updated_at TEXT, deleted_at TEXT)"
+    );
+    let count = 0;
+    const write = (
+      table: string,
+      id: string,
+      changes: Record<string, [string | null, string | null]>
+    ): void => {
+      const { version } = w.db
+        .prepare(`SELECT version FROM ${table} WHERE id = ?`)
+        .get(id) as { version: number };
+      const names = Object.keys(changes);
+      w.db
+        .prepare(
+          `UPDATE ${table} SET ${[...names.map((name) => `${name} = ?`), "version = version + 1"].join(", ")} WHERE id = ?`
+        )
+        .run(...names.map((name) => changes[name]?.[1] ?? null), id);
+      w.data.journal.append({
+        table,
+        rowId: id,
+        op: "update",
+        version: version + 1,
+        changes,
+      });
+    };
+    const scan = (): void => {
+      const missing = w.db
+        .prepare(
+          `SELECT id, contact_id FROM host_job j WHERE NOT EXISTS (SELECT 1 FROM host_task t
+             WHERE t.job_id = j.id AND t.contact_id = j.contact_id AND t.deleted_at IS NULL)`
+        )
+        .all() as { id: string; contact_id: string }[];
+      for (const { contact_id, id: job } of missing) {
+        const id = `t${String((count += 1))}`;
+        w.db
+          .prepare(
+            "INSERT INTO host_task (id, contact_id, job_id, status) VALUES (?, ?, ?, 'open')"
+          )
+          .run(id, contact_id, job);
+        w.data.journal.append({
+          table: "host_task",
+          rowId: id,
+          op: "insert",
+          version: 1,
+          changes: {
+            contact_id: [null, contact_id],
+            job_id: [null, job],
+            status: [null, "open"],
+          },
+        });
+      }
+    };
+    const tasks = () =>
+      w.db
+        .prepare(
+          "SELECT contact_id AS card, job_id AS job, status FROM host_task WHERE deleted_at IS NULL ORDER BY job_id"
+        )
+        .all();
+    const daily = (): void => w.store.contacts.derived(scan);
+    const unmerge = (of: Card) => w.store.contacts.unmerge({ mergeId: of.id });
+    return { ...w, daily, runs, scan, tasks, unmerge, write };
+  };
+  const open = (of: Card, job: string) => ({
+    card: of.id,
+    job,
+    status: "open",
+  });
+
+  test("does not stop a taking back; each card has its own again", () => {
+    const w = scanned();
+    const [keep, gone] = [w.card(), w.card()];
+    w.job("j1", gone);
+    w.daily();
+    w.job("j2", gone);
+    w.job("j3", keep);
+    w.merge(keep, gone);
+    w.daily();
+    // The next day's scan closes one the merge moved.
+    w.store.contacts.derived(() => {
+      w.write("host_task", "t1", { status: ["open", "closed"] });
+      // One it wrote as it was.
+      w.write("host_task", "t1", {});
+    });
+    expect(w.tasks()).toEqual([
+      { ...open(keep, "j1"), status: "closed" },
+      open(keep, "j2"),
+      open(keep, "j3"),
+    ]);
+    w.unmerge(gone);
+    expect(w.runs).toEqual([[gone.id, keep.id]]);
+    expect(w.tasks()).toEqual([
+      open(gone, "j1"),
+      open(gone, "j2"),
+      open(keep, "j3"),
+    ]);
+    expect(w.data.journal.verify().ok).toBe(true);
+  });
+
+  test("stops it once the user touched a row of it, or wrote one that names it", () => {
+    for (const touch of [
+      (w: ReturnType<typeof scanned>) =>
+        w.write("host_task", "t1", { status: ["open", "done"] }),
+      (w: ReturnType<typeof scanned>) =>
+        w.data.journal.append({
+          table: "host_call",
+          rowId: "c1",
+          op: "insert",
+          version: 1,
+          changes: { task_id: [null, "t1"] },
+        }),
+    ]) {
+      const w = scanned();
+      const [keep, gone] = [w.card(), w.card()];
+      w.job("j1", gone);
+      w.merge(keep, gone);
+      w.daily();
+      touch(w);
+      expect(refusal(() => w.unmerge(gone))).toMatchObject({
+        code: "BLOCKED",
+        reason: "unmergeLater",
+      });
+      expect(w.tasks()).toHaveLength(1);
+    }
+  });
+
+  test("money it writes stops it, another card's row does not, and a scan that wrote nothing leaves no note", () => {
+    const w = scanned();
+    const [keep, gone, other] = [w.card(), w.card(), w.card("Can")];
+    w.merge(keep, gone);
+    const seq = w.data.journal.lastSeq();
+    expect(w.store.contacts.derived(() => 7)).toBe(7);
+    expect(w.data.journal.lastSeq()).toBe(seq);
+    w.job("j9", other);
+    w.daily();
+    w.unmerge(gone);
+    expect(w.tasks()).toEqual([open(other, "j9")]);
+    w.merge(keep, gone);
+    w.store.contacts.derived(() => w.work(keep, 1, 100));
+    expect(refusal(() => w.unmerge(gone)).reason).toBe("unmergeLater");
+  });
+
+  test("two merges into one card go back one after the other", () => {
+    const w = scanned();
+    const [keep, first, second] = [w.card(), w.card(), w.card()];
+    w.job("j1", first);
+    w.merge(keep, first);
+    w.daily();
+    w.job("j2", second);
+    w.merge(keep, second);
+    w.daily();
+    w.unmerge(second);
+    expect(w.tasks()).toEqual([open(keep, "j1"), open(second, "j2")]);
+    w.unmerge(first);
+    expect(w.tasks()).toEqual([open(first, "j1"), open(second, "j2")]);
+    expect(w.data.journal.verify().ok).toBe(true);
+  });
+});

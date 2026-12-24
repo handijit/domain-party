@@ -23,6 +23,8 @@ import {
 /** The audit events of a merge and of its taking back, on the card that went. */
 const MERGED = "party.contact.merged";
 const UNMERGED = "party.contact.unmerged";
+/** Closes what the program wrote by itself (`contacts.derived`). */
+const DERIVED = "party.contact.derived";
 
 const PAGE = 1000;
 
@@ -53,6 +55,29 @@ const noteMerge = (
   });
 };
 
+/** Runs a write of the program's own, noted in the journal as nobody's (`contacts.derived`). */
+const createDerived =
+  ({ data }: StoreContext) =>
+  <T>(work: () => T): T =>
+    data.transaction(() => {
+      const first = data.journal.lastSeq() + 1;
+      const answer = work();
+      if (data.journal.lastSeq() >= first)
+        data.journal.event({
+          type: DERIVED,
+          table: "party_contact",
+          rowId: "derived",
+          data: { first },
+        });
+      return answer;
+    });
+
+const isIn =
+  (spans: readonly Span[]) =>
+  ({ seq }: JournalEntry): boolean =>
+    spans.some(({ first, last }) => seq >= first && seq <= last);
+const keyOf = ({ rowId, table }: JournalEntry): string => `${table}:${rowId}`;
+
 /**
  * Takes a merge of two cards back from what the journal says it wrote, newest first: every row that
  * moved, the host's own too, goes back to the card and the account it came from, and what was
@@ -68,6 +93,7 @@ const createContactUnmerge = (
 ): ((input: ContactUnmergeInput) => ContactUnmergeResult) => {
   const { all, get, texts, stores } = ctx;
   const { db, journal } = ctx.data;
+  const writeDerived = createDerived(ctx);
 
   const read = function* (after: number, upTo = Infinity) {
     let from = after;
@@ -101,36 +127,56 @@ const createContactUnmerge = (
   };
 
   /**
-   * Refuses once anything was written for the card that stayed: whose it is nobody can tell. Answers
-   * the movements a later merge's taking back wrote again, by the id each had.
+   * Refuses once the user wrote anything for the card that stayed: whose it is nobody can tell.
+   * Answers the movements a later merge's taking back wrote again, by the id each had, and what the
+   * program wrote by itself since for the two cards and the rows that moved (`moved`, by `keyOf`).
    */
   const refuseLater = (
     span: Span,
-    names: ReadonlySet<unknown>
-  ): ReadonlyMap<string, string> => {
+    cards: readonly unknown[],
+    moved: ReadonlySet<string>
+  ): { again: ReadonlyMap<string, string>; derived: JournalEntry[] } => {
     // Another merge into the same card that was taken back since left nothing behind.
     const undone: Span[] = [];
-    const named: JournalEntry[] = [];
+    const own: Span[] = [];
+    const takenBack = new Set<number>();
     const again = new Map<string, string>();
     for (const entry of read(span.last)) {
-      if (entry.op === "event") {
-        if (entry.changes["event"] !== UNMERGED) continue;
-        undone.push(spanOf(entry), entry.changes["merge"] as unknown as Span);
-        for (const [was, is] of entry.changes["again"] as [string, string][])
-          again.set(was, is);
-      } else if (
-        Object.values(changesOf(entry)).some(
-          (pair) =>
-            Array.isArray(pair) && pair.some((value) => names.has(value))
-        )
-      )
-        named.push(entry);
+      if (entry.op !== "event") continue;
+      if (entry.changes["event"] === DERIVED) own.push(spanOf(entry));
+      if (entry.changes["event"] !== UNMERGED) continue;
+      undone.push(spanOf(entry), entry.changes["merge"] as unknown as Span);
+      for (const seq of entry.changes["derived"] as number[])
+        takenBack.add(seq);
+      for (const [was, is] of entry.changes["again"] as [string, string][])
+        again.set(was, is);
     }
-    const later = named.find(
-      ({ seq }) =>
-        !undone.some(({ first, last }) => seq >= first && seq <= last)
-    );
-    if (later === undefined) return again;
+    const isOwn = isIn(own);
+    const isUndone = isIn(undone);
+    const names = new Set(cards);
+    const opened = new Set<string>();
+    const derived: JournalEntry[] = [];
+    let later: JournalEntry | undefined;
+    for (const entry of read(span.last)) {
+      if (entry.op === "event" || takenBack.has(entry.seq)) continue;
+      const isNamed = Object.values(changesOf(entry)).some(
+        (pair) => Array.isArray(pair) && pair.some((value) => names.has(value))
+      );
+      // The ledger is only added to: what is owed is never the program's to take away.
+      if (isOwn(entry) && !entry.table.startsWith("party_")) {
+        if (!isNamed && !moved.has(keyOf(entry)) && !opened.has(keyOf(entry)))
+          continue;
+        derived.push(entry);
+        if (entry.op === "insert") {
+          opened.add(keyOf(entry));
+          names.add(entry.rowId);
+        }
+      } else if (!isUndone(entry) && (isNamed || opened.has(keyOf(entry)))) {
+        later = entry;
+        break;
+      }
+    }
+    if (later === undefined) return { again, derived };
     const { movement, note, record } = texts.unmerge;
     throw partyError(texts, "unmergeLater", {
       what:
@@ -150,6 +196,7 @@ const createContactUnmerge = (
     const changes: Changes =
       op === "insert" ? { deleted_at: [now, null] } : changesOf(entry);
     const names = Object.keys(changes);
+    if (names.length === 0) return;
     const row = db.prepare(`SELECT * FROM ${table} WHERE id = ?`).get(rowId) as
       Record<string, unknown> | undefined;
     if (
@@ -298,16 +345,18 @@ const createContactUnmerge = (
           fromId: changesOf(entry)["old_id"]?.[1] as AccountId,
           toId: changesOf(entry)["new_id"]?.[1] as AccountId,
         }));
-      const later = refuseLater(
+      const { again: later, derived } = refuseLater(
         span,
-        new Set<unknown>([
+        [
           keepId,
           mergeId,
           ...accounts.flatMap(({ fromId, toId }) => [fromId, toId]),
-        ])
+        ],
+        new Set(entries.map(keyOf))
       );
 
       requireFree(mergeId);
+      for (const entry of derived.toReversed()) putBack(entry, reason);
 
       const of = (table: string, op: JournalEntry["op"]): JournalEntry[] =>
         entries.filter((entry) => entry.table === table && entry.op === op);
@@ -381,11 +430,18 @@ const createContactUnmerge = (
           again.push([was.id, writeAgain(was, dues.get(was.id))]);
       }
       for (const account of touched) core.settleAccount(account);
+      writeDerived(() => ctx.onContactUnmerge(mergeId, keepId));
       journal.event({
         type: UNMERGED,
         table: "party_contact",
         rowId: mergeId,
-        data: { keepId, first, merge: span, again },
+        data: {
+          keepId,
+          first,
+          merge: span,
+          again,
+          derived: derived.map(({ seq }) => seq),
+        },
         reason,
       });
       return {
@@ -396,4 +452,4 @@ const createContactUnmerge = (
     });
 };
 
-export { createContactUnmerge, noteMerge };
+export { createContactUnmerge, createDerived, noteMerge };

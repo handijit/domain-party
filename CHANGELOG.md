@@ -15,6 +15,8 @@ All notable changes to this package are documented here. The format follows
   it repeated comes back; the balances and the matches of both accounts are made anew. Refused with its reason once
   something was written for the card that stayed. A merge made by an earlier version is not taken back.
   `contacts.lastMerged(keepId)` names the last card merged into one.
+- `contacts.derived(work)` runs a scan of the program's own: what it writes does not stop an `unmerge`, which takes it
+  back; a row of it the user touched does. `onContactUnmerge(contactId, keptId)` runs the scans again for both cards.
 - The customer's statement: `dueOn` of a row prints a "Son ödeme" column, `dues` the lines "Bugün ödenmesi gereken" and
   "Vadesi gelmemiş" under the totals; the Excel file has the same.
 

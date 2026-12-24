@@ -58,6 +58,12 @@ type PartyStoreOptions = {
    */
   onContactMerge?: (fromId: ContactId, toId: ContactId) => void;
   /**
+   * Called inside `contacts.unmerge`'s transaction once every row is back: the host runs its scans
+   * again (reminders, tasks), so both cards have their own. What the program had written by itself
+   * since the merge (`contacts.derived`) is gone by then; what it writes here counts as such.
+   */
+  onContactUnmerge?: (contactId: ContactId, keptId: ContactId) => void;
+  /**
    * Called inside the transaction of an account merge (`accounts.merge`, and `contacts.merge` for
    * the two cards' own accounts of one currency), once the ledger moved: the host moves every
    * other module's account columns (a work order's payer, a cash movement's party account) from
@@ -115,6 +121,7 @@ type StoreContext = {
   uniqueTaxNumber: boolean;
   hasPermission: (key: string) => boolean;
   onContactMerge: (fromId: ContactId, toId: ContactId) => void;
+  onContactUnmerge: (contactId: ContactId, keptId: ContactId) => void;
   onAccountMerge: ((fromId: AccountId, toId: AccountId) => void) | undefined;
   onEvent: (event: PartyLedgerEvent) => void;
 };
@@ -134,6 +141,7 @@ const createContext = (
     codes = {},
     hasPermission = () => false,
     onContactMerge = () => undefined,
+    onContactUnmerge = () => undefined,
     onAccountMerge,
     onEvent = () => undefined,
   }: PartyStoreOptions
@@ -194,6 +202,7 @@ const createContext = (
     uniqueTaxNumber,
     hasPermission,
     onContactMerge,
+    onContactUnmerge,
     onAccountMerge,
     onEvent,
   };

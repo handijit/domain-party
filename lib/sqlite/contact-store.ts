@@ -47,7 +47,11 @@ import { normalizePhone, sortKeyTr } from "@handijitcom/tr";
 import { mainAccounts } from "./account-merge";
 import { assertVersion, invalid } from "./account-store";
 import { CONTACT_SERIES, type StoreContext } from "./context";
-import { createContactUnmerge, noteMerge } from "./contact-unmerge";
+import {
+  createContactUnmerge,
+  createDerived,
+  noteMerge,
+} from "./contact-unmerge";
 import type { LedgerStore } from "./ledger-store";
 import type { Readers } from "./readers";
 import {
@@ -1229,6 +1233,7 @@ const createContactStore = (
       findByCard,
       merge,
       unmerge: createContactUnmerge(ctx, readers, parts.ledgers, requireFree),
+      derived: createDerived(ctx),
       lastMerged: (keepId) =>
         get<MergedCard>(
           `SELECT c.id, c.name, m.created_at AS mergedAt
