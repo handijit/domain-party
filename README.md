@@ -148,7 +148,8 @@ contact people by their E.164 number; `suggestDuplicates({ name, taxNumber, phon
 the likely twins and why; `contacts.merge({ keepId, mergeId, mergeVersion })` moves everything of
 the duplicate onto the card that stays (data's `mergeRecords`, `data_merge_map`). `contacts.unmerge({ mergeId })`
 takes it back (1.20) until something is written for the card that stayed; the host's rows go back too,
-read from the journal, so a host journals what it moves (every package's `moveSubject` does).
+read from the journal, so a host journals what it moves (every package's `moveSubject` does). `contacts.lastMerged(id)`
+names the last card merged into one, for the page that offers it.
 
 ## When to use it
 

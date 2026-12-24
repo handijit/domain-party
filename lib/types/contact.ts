@@ -568,6 +568,8 @@ type ContactUnmergeResult = {
   /** The accounts that are two again. */
   accounts: AccountMerge[];
 };
+/** A card that was merged into another (`contacts.lastMerged`). */
+type MergedCard = { id: ContactId; name: string; mergedAt: string };
 /** An account that went and the one its ledger went to. */
 type AccountMerge = { fromId: AccountId; toId: AccountId };
 /** What `accounts.merge` takes: two accounts of one contact, in one currency. */
@@ -688,6 +690,7 @@ export type {
   AccountMerge,
   AccountMergeInput,
   ContactUnmergeInput,
+  MergedCard,
   ContactUnmergeResult,
   AccountMergeResult,
   Contact,

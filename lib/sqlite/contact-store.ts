@@ -25,6 +25,7 @@ import type {
   ContactListResult,
   ContactMergeInput,
   ContactMergeResult,
+  MergedCard,
   ContactPerson,
   ContactPersonInput,
   DuplicateQuery,
@@ -1228,6 +1229,14 @@ const createContactStore = (
       findByCard,
       merge,
       unmerge: createContactUnmerge(ctx, readers, parts.ledgers, requireFree),
+      lastMerged: (keepId) =>
+        get<MergedCard>(
+          `SELECT c.id, c.name, m.created_at AS mergedAt
+             FROM data_merge_map m JOIN party_contact c ON c.id = m.old_id
+            WHERE m.table_name = 'party_contact' AND m.new_id = ? AND m.deleted_at IS NULL
+            ORDER BY m.rowid DESC LIMIT 1`,
+          keepId
+        ) ?? null,
     },
     persons: {
       list: listPersons,

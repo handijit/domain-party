@@ -25,6 +25,7 @@ import type {
   ContactMergeResult,
   ContactUnmergeInput,
   ContactUnmergeResult,
+  MergedCard,
   PeriodQuery,
   ContactPerson,
   ContactPersonInput,
@@ -209,6 +210,8 @@ type ContactsApi = {
    * `WRONG_STATUS` for a card that was not merged, or by a version before 1.20.
    */
   unmerge: (input: ContactUnmergeInput) => ContactUnmergeResult;
+  /** The last card merged into this one that has not come back (1.20): what `unmerge` may take back. */
+  lastMerged: (keepId: ContactId) => MergedCard | null;
   /** The card the input names by code, tax number or exact title, or a new one from it. */
   findOrCreate: (input: ContactInput) => FindOrCreateResult;
   /** Records a taxpayer lookup's answer (the host asks the e-document connector). */

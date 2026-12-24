@@ -235,6 +235,24 @@ describe("contacts.unmerge", () => {
     w.expectSound();
   });
 
+  test("a card names the last one merged into it until that one is back", () => {
+    const w = world();
+    const [keep, first, second] = [
+      w.card("Selin Kaya"),
+      w.card("Selin K."),
+      w.card("S. Kaya"),
+    ];
+    const last = () => w.store.contacts.lastMerged(keep.id);
+    expect(last()).toBeNull();
+    w.merge(keep, first);
+    w.merge(keep, second);
+    expect(last()).toMatchObject({ id: second.id, name: "S. Kaya" });
+    w.store.contacts.unmerge({ mergeId: second.id });
+    expect(last()?.id).toBe(first.id);
+    w.store.contacts.unmerge({ mergeId: first.id });
+    expect(last()).toBeNull();
+  });
+
   test("devirs of opposite sides and a foreign account's rate differences come back", () => {
     const even = world();
     const [a, b] = [even.card(), even.card()];

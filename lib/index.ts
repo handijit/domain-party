@@ -188,6 +188,7 @@ export type {
   AccountMergeInput,
   ContactUnmergeInput,
   ContactUnmergeResult,
+  MergedCard,
   AccountMergeResult,
   Contact,
   ContactAddress,
