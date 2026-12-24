@@ -56,6 +56,7 @@ const createPartyStore = (
       links,
       dropAccount,
       clearOpening,
+      ledgers,
     }),
     addresses,
     links,

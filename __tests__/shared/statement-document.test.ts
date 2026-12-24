@@ -91,6 +91,27 @@ describe("the statement document", () => {
     expect(html).toContain("Mutabakat mektubu");
     expect(html).not.toContain("Cari hesap ekstresi");
     expect(html).toContain("1.619,40 TL Borçlu");
+    // Whose each balance is stands beside it; none has a sign.
+    expect(data.lines.map((line) => line.balanceSide)).toEqual([
+      "Borçlu",
+      "Borçlu",
+      "Borçlu",
+    ]);
+    const credit = render({
+      ...data,
+      ...statementDocumentData({
+        statement: {
+          ...store.ledger.statement({ accountId: account }),
+          opening: k(-15_440_000),
+          lines: [],
+        },
+        contact: ada,
+        company,
+        printedOn: "2026-11-12",
+      }),
+    }).html;
+    expect(credit).toContain("154.400,00 Alacaklı");
+    expect(credit).not.toContain("-154.400,00");
     expect(html).toContain("Tüm hareketler");
     expect(html).toContain("12.11.2026 günü itibarıyla bakiyeniz");
     expect(html).toContain("01.11.2026");

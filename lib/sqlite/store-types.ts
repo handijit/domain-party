@@ -23,6 +23,8 @@ import type {
   AccountMergeResult,
   ContactMergeInput,
   ContactMergeResult,
+  ContactUnmergeInput,
+  ContactUnmergeResult,
   PeriodQuery,
   ContactPerson,
   ContactPersonInput,
@@ -195,9 +197,18 @@ type ContactsApi = {
    * cards' own accounts of one currency become one (`accounts.merge`; the account of the card
    * that stays, else the one that came); a family's, a household's or a unit's account stays an
    * account of its own. Refused when the card that stays is below the
-   * duplicate (`CONFLICT`); a stale `mergeVersion` is data's `VERSION_CONFLICT`. Not undone.
+   * duplicate (`CONFLICT`); a stale `mergeVersion` is data's `VERSION_CONFLICT`. Taken back
+   * with `unmerge`.
    */
   merge: (input: ContactMergeInput) => ContactMergeResult;
+  /**
+   * Takes a merge back (1.20): every row it moved, the host's own too (they are read from the
+   * journal), goes back to the card and the account it came from, what was removed because it
+   * repeated comes back, and both accounts are matched anew, oldest first. Refused (`BLOCKED`)
+   * once anything was written for the card that stayed or a moved row changed hands;
+   * `WRONG_STATUS` for a card that was not merged, or by a version before 1.20.
+   */
+  unmerge: (input: ContactUnmergeInput) => ContactUnmergeResult;
   /** The card the input names by code, tax number or exact title, or a new one from it. */
   findOrCreate: (input: ContactInput) => FindOrCreateResult;
   /** Records a taxpayer lookup's answer (the host asks the e-document connector). */

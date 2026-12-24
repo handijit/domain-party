@@ -29,8 +29,15 @@ type AccountStatementDocumentInput = {
    * they billed is their "Alacak" and what was paid to them the "Ödenen" (1.17). Default false.
    */
   isSupplier?: boolean;
+  /**
+   * What is to be paid by today beside what is not due yet (1.20), told apart under the totals;
+   * null or left out: nothing is (no instalments).
+   */
+  dues?: StatementDues | null;
   texts?: PartyTexts;
 };
+/** The two parts of a debt that is paid by instalments. */
+type StatementDues = { readonly now: Kurus; readonly later: Kurus };
 /** The data the customer's statement template (`accountStatementTemplate`) reads. */
 type AccountStatementDocumentData = {
   /** The document's own name beside the letterhead, when the program's data has no `document.title`. */
@@ -48,7 +55,15 @@ type AccountStatementDocumentData = {
   closingCredit: string | null;
   /** The page takes a supplier's words (`supplierStatement` of the texts). */
   isSupplier: boolean;
+  /** Whether a row says the day it is to be paid by: the table then has the column. */
+  hasDueDays?: boolean;
+  /** `dues` as amounts to print. */
+  dues?: { now: string; later: string };
 };
+
+/** Whether the statement's table has the payment days' column. */
+const hasDueDays = ({ rows }: CustomerStatement): boolean =>
+  rows.some(({ dueOn }) => (dueOn ?? null) !== null);
 
 /**
  * The customer's statement as the data its template reads; the program adds its own `company`
@@ -59,6 +74,7 @@ const accountStatementData = ({
   customer,
   today,
   isSupplier = false,
+  dues = null,
   texts = PARTY_TEXTS,
 }: AccountStatementDocumentInput): AccountStatementDocumentData => {
   const { from, to, currency } = statement;
@@ -84,6 +100,15 @@ const accountStatementData = ({
         ? formatMoney(-statement.closing as Kurus, currency)
         : null,
     isSupplier,
+    ...(hasDueDays(statement) ? { hasDueDays: true } : {}),
+    ...(dues === null
+      ? {}
+      : {
+          dues: {
+            now: formatMoney(dues.now, currency),
+            later: formatMoney(dues.later, currency),
+          },
+        }),
   };
 };
 
@@ -127,6 +152,8 @@ const accountStatementTemplate = ({
   /** The page's own word, or the one a supplier reads in its place. */
   const either = (word: string, supplierWord: string): string =>
     `{{#if isSupplier}}${text(supplierWord)}{{else}}${text(word)}{{/if}}`;
+  /** A piece of the table only a statement with payment days has. */
+  const whenDue = (cell: string): string => `{{#if hasDueDays}}${cell}{{/if}}`;
   const labelled = (label: string, value: string, look = ""): string =>
     `<div class="hd-field${look}"><div class="hd-field__label">${label}</div><div class="hd-field__value">${value}</div></div>`;
   const field = (label: string, value: string, look = ""): string =>
@@ -137,18 +164,18 @@ const accountStatementTemplate = ({
     kind: "report",
     paper: "A4",
     source: `${NAMED_LETTERHEAD}<div class="hd-section">01 · ${either(toUpperTr(party), toUpperTr(supplier))}</div>
-<div class="hd-boxes">
-${labelled(either(party, supplier), "{{customer.name}}", " hd-field--2")}
+<div class="hd-boxes hd-boxes--3">
+${labelled(either(party, supplier), "{{customer.name}}")}
 ${field(columns.phone, '{{customer.phone | phone | default:"–"}}')}
 ${field(texts.statement.period, "{{period}}", " hd-field--key")}
 </div>
 <div class="hd-section">02 · ${text(toUpperTr(words.movements))}</div>
 <table class="hd-table">
-<thead><tr><th>${text(columns.date)}</th><th>${text(words.document)}</th><th class="num">${either(columns.debit, theirs.paid)}</th><th class="num">${either(words.paid, theirs.billed)}</th><th class="num">${either(words.owed, theirs.left)}</th></tr></thead>
+<thead><tr><th>${text(columns.date)}</th><th>${text(words.document)}</th>${whenDue(`<th>${text(words.dueOn)}</th>`)}<th class="num">${either(columns.debit, theirs.paid)}</th><th class="num">${either(words.paid, theirs.billed)}</th><th class="num">${either(words.owed, theirs.left)}</th></tr></thead>
 <tbody>
-<tr><td></td><td>${text(words.carried)}</td><td class="num"></td><td class="num"></td><td class="num">{{opening}}</td></tr>
+<tr><td></td><td>${text(words.carried)}</td>${whenDue("<td></td>")}<td class="num"></td><td class="num"></td><td class="num">{{opening}}</td></tr>
 {{#each rows as row}}
-<tr><td>{{row.date | day}}</td><td>{{row.label}}</td><td class="num">{{row.debit | money:currency}}</td><td class="num">{{row.credit | money:currency}}</td><td class="num">{{row.balance}}</td></tr>
+<tr><td>{{row.date | day}}</td><td>{{row.label}}</td>${whenDue("<td>{{#if row.dueOn}}{{row.dueOn | day}}{{/if}}</td>")}<td class="num">{{row.debit | money:currency}}</td><td class="num">{{row.credit | money:currency}}</td><td class="num">{{row.balance}}</td></tr>
 {{else}}
 <tr><td colspan="5" class="hd-muted">${text(texts.statement.empty)}</td></tr>
 {{/each}}
@@ -157,7 +184,9 @@ ${field(texts.statement.period, "{{period}}", " hd-field--key")}
 <table class="hd-totals">
 <tr><td>${either(words.debitTotal, theirs.paidTotal)}</td><td class="num">{{totals.debit | money:currency}}</td></tr>
 <tr><td>${either(words.paidTotal, theirs.billedTotal)}</td><td class="num">{{totals.credit | money:currency}}</td></tr>
-{{#if closingCredit}}<tr><td>${text(words.closingCredit)}</td><td class="num">{{closingCredit}}</td></tr>{{else}}<tr><td>${text(words.closing)}</td><td class="num">{{closing}}</td></tr>{{/if}}
+{{#if dues}}<tr><td>${text(words.dueNow)}</td><td class="num">{{dues.now}}</td></tr>
+<tr><td>${text(words.dueLater)}</td><td class="num">{{dues.later}}</td></tr>
+{{/if}}{{#if closingCredit}}<tr><td>${text(words.closingCredit)}</td><td class="num">{{closingCredit}}</td></tr>{{else}}<tr><td>${text(words.closing)}</td><td class="num">{{closing}}</td></tr>{{/if}}
 </table>
 ${note === undefined ? "" : `<p class="hd-note">${text(note)}</p>\n`}{{> footer}}`,
   };
@@ -215,7 +244,7 @@ const ACCOUNT_LINE_PARTIAL = accountLinePartial();
 /** What `accountStatementFile` takes. */
 type AccountStatementFileInput = Pick<
   AccountStatementDocumentInput,
-  "statement" | "today" | "isSupplier" | "texts"
+  "statement" | "today" | "isSupplier" | "dues" | "texts"
 >;
 
 /** The customer's statement as an Excel file: its name and its one sheet. */
@@ -223,6 +252,7 @@ const accountStatementFile = ({
   statement,
   today,
   isSupplier = false,
+  dues = null,
   texts = PARTY_TEXTS,
 }: AccountStatementFileInput): { fileName: string; tables: DataTable[] } => {
   const { from, to, currency } = statement;
@@ -234,6 +264,8 @@ const accountStatementFile = ({
   const money = minorUnitOf(currency) === 2 ? "money" : "number";
   const owed = (balance: Kurus): string =>
     balanceInWords(balance, currency, texts);
+  const isDated = hasDueDays(statement);
+  const blank = isDated ? [null] : [];
   return {
     fileName: `hesap-dokumu-${from ?? "baslangic"}-${to ?? today}.xlsx`,
     tables: [
@@ -242,19 +274,36 @@ const accountStatementFile = ({
         columns: [
           { header: texts.columns.date, kind: "date" },
           { header: words.document, width: 30 },
+          ...(isDated ? [{ header: words.dueOn, kind: "date" as const }] : []),
           { header: heads.paid, kind: money },
           { header: heads.billed, kind: money },
           { header: heads.left, width: 22 },
         ],
         rows: [
-          [null, words.carried, null, null, owed(statement.opening)],
+          [null, words.carried, ...blank, null, null, owed(statement.opening)],
           ...statement.rows.map((row) => [
             row.date,
             row.label,
+            ...(isDated ? [row.dueOn ?? null] : []),
             unitsOf(row.debit, currency),
             unitsOf(row.credit, currency),
             owed(row.balance),
           ]),
+          ...(dues === null
+            ? []
+            : (
+                [
+                  [words.dueNow, dues.now],
+                  [words.dueLater, dues.later],
+                ] as const
+              ).map(([label, amount]) => [
+                null,
+                label,
+                ...blank,
+                null,
+                null,
+                formatMoney(amount, currency),
+              ])),
         ],
       },
     ],
@@ -266,6 +315,7 @@ export type {
   AccountStatementDocumentInput,
   AccountStatementFileInput,
   AccountStatementTemplateOptions,
+  StatementDues,
 };
 export {
   ACCOUNT_LINE_PARTIAL,

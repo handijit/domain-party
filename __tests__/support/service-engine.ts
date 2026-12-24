@@ -286,8 +286,8 @@ const engineDebts = (
 /** The engine's own statement template (`service.account-statement`). */
 const ENGINE_STATEMENT_SOURCE = `{{> letterhead}}
 <div class="hd-section">01 · MÜŞTERİ</div>
-<div class="hd-boxes">
-<div class="hd-field hd-field--2"><div class="hd-field__label">Müşteri</div><div class="hd-field__value">{{customer.name}}</div></div>
+<div class="hd-boxes hd-boxes--3">
+<div class="hd-field"><div class="hd-field__label">Müşteri</div><div class="hd-field__value">{{customer.name}}</div></div>
 <div class="hd-field"><div class="hd-field__label">Telefon</div><div class="hd-field__value">{{customer.phone | phone | default:"–"}}</div></div>
 <div class="hd-field hd-field--key"><div class="hd-field__label">Dönem</div><div class="hd-field__value">{{period}}</div></div>
 </div>

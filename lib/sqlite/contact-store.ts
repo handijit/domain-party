@@ -46,6 +46,8 @@ import { normalizePhone, sortKeyTr } from "@handijitcom/tr";
 import { mainAccounts } from "./account-merge";
 import { assertVersion, invalid } from "./account-store";
 import { CONTACT_SERIES, type StoreContext } from "./context";
+import { createContactUnmerge, noteMerge } from "./contact-unmerge";
+import type { LedgerStore } from "./ledger-store";
 import type { Readers } from "./readers";
 import {
   clamp,
@@ -146,6 +148,7 @@ const createContactStore = (
     links: LinksApi;
     dropAccount: (id: AccountId, version: number) => void;
     clearOpening: (id: AccountId) => boolean;
+    ledgers: LedgerStore;
   }
 ): ContactStore => {
   const { get, all, texts, stores } = ctx;
@@ -721,7 +724,7 @@ const createContactStore = (
     if (email !== "")
       note(
         all(
-          "SELECT id FROM party_contact WHERE lower(email) = ? AND deleted_at IS NULL",
+          "SELECT id FROM party_contact WHERE lower(email) = ? AND email <> '' AND deleted_at IS NULL",
           email
         ),
         "email"
@@ -833,6 +836,7 @@ const createContactStore = (
 
   const merge = (input: ContactMergeInput): ContactMergeResult =>
     ctx.transaction(() => {
+      const first = ctx.data.journal.lastSeq() + 1;
       const { keepId, mergeId } = input;
       if (keepId === mergeId) throw partyError(texts, "mergeSelf");
       requireContact(keepId);
@@ -868,8 +872,18 @@ const createContactStore = (
           });
           merged.push({ fromId, toId });
         }
+      noteMerge(ctx, { first, fromId: mergeId, toId: keepId });
       return { contact: requireContact(keepId), moved, accounts: merged };
     });
+
+  /** Refuses when another live card holds the code, the tax number … a removed card had. */
+  const requireFree = (id: ContactId): void => {
+    const card = contactsOf([
+      get<ContactRow>("SELECT * FROM party_contact WHERE id = ?", id),
+    ] as ContactRow[])[0] as Contact;
+    const issues = heldElsewhere(card, id);
+    if (issues.length > 0) throw invalid(issues);
+  };
 
   /**
    * The contact the input names (by code, then by tax number, then by the exact title, all
@@ -1213,6 +1227,7 @@ const createContactStore = (
       ancestors,
       findByCard,
       merge,
+      unmerge: createContactUnmerge(ctx, readers, parts.ledgers, requireFree),
     },
     persons: {
       list: listPersons,

@@ -6,6 +6,24 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.20.0] - 2026-12-24
+
+### Added
+
+- `contacts.unmerge({ mergeId, reason? })` takes a merge of two cards back: every row it moved, the host's own too as
+  long as the host journaled the move, goes back to the card and the account it came from; what was removed because
+  it repeated comes back; the balances and the matches of both accounts are made anew. Refused with its reason once
+  something was written for the card that stayed. A merge made by an earlier version is not taken back.
+- The customer's statement: `dueOn` of a row prints a "Son ödeme" column, `dues` the lines "Bugün ödenmesi gereken" and
+  "Vadesi gelmemiş" under the totals; the Excel file has the same.
+
+### Changed
+
+- The statement's period has a wider box and stays on one line.
+- The reconciliation letter and the account statement say whose each running balance is ("154.400,00 Alacaklı") instead
+  of a sign. A template a user changed keeps reading `balance` and `opening`.
+- Looking for a card being entered again reads an index for the e-mail (schema 7; the migration runs by itself).
+
 ## [1.19.0] - 2026-12-24
 
 ### Added

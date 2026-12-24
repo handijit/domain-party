@@ -140,6 +140,7 @@ export type {
   AccountStatementDocumentInput,
   AccountStatementFileInput,
   AccountStatementTemplateOptions,
+  StatementDues,
 } from "./shared/print/account-statement-document";
 export { accountLine } from "./shared/ledger/account-line";
 export type {
@@ -185,6 +186,8 @@ export type {
   AccountMemberInput,
   AccountMerge,
   AccountMergeInput,
+  ContactUnmergeInput,
+  ContactUnmergeResult,
   AccountMergeResult,
   Contact,
   ContactAddress,

@@ -483,6 +483,72 @@ describe("the statement's printout and file", () => {
     );
   });
 
+  test("instalments: each debt's payment day, what is due today and what is not yet", () => {
+    const statement = buildCustomerStatement(
+      statementOf([
+        row({}),
+        row({
+          id: "m2" as AccountStatementRow["id"],
+          documentId: "w2",
+          runningBalance: k(20_000),
+        }),
+      ]),
+      {
+        sources: new Map([
+          [
+            "workorder.work_order",
+            (documentId) => ({
+              document: "instalment",
+              documentId,
+              number: "1",
+              label: "Taksit",
+              dueOn: documentId === "w1" ? "2026-12-15" : null,
+            }),
+          ],
+        ]),
+        documents: [invoice({ dueOn: "2026-12-20" })],
+      }
+    );
+    const dues = { now: k(0), later: k(20_000) };
+    const html = renderDocument(
+      accountStatementTemplate().source,
+      accountStatementData({ statement, ...input, dues }),
+      { title: "Döküm", stylesheet: "" }
+    ).html;
+    for (const words of [
+      "<th>Son ödeme</th>",
+      "<td>15.12.2026</td>",
+      "<td>20.12.2026</td>",
+      "Bugün ödenmesi gereken",
+      "Vadesi gelmemiş",
+      "0,00 TL",
+      "200,00 TL",
+    ])
+      expect(html).toContain(words);
+    const [sheet] = accountStatementFile({
+      statement,
+      today: input.today,
+      dues,
+    }).tables;
+    expect(sheet?.columns.map(({ header }) => header)).toContain("Son ödeme");
+    expect(sheet?.rows.every((cells) => cells.length === 6)).toBe(true);
+    expect(sheet?.rows.slice(-2)).toEqual([
+      [null, "Bugün ödenmesi gereken", null, null, null, "0,00 TL"],
+      [null, "Vadesi gelmemiş", null, null, null, "200,00 TL"],
+    ]);
+    // Without either the paper is as it was.
+    const plain = renderDocument(
+      accountStatementTemplate().source,
+      accountStatementData({
+        statement: buildCustomerStatement(statementOf([row({})])),
+        ...input,
+      }),
+      { title: "Döküm", stylesheet: "" }
+    ).html;
+    expect(plain).not.toContain("Son ödeme");
+    expect(plain).not.toContain("Vadesi gelmemiş");
+  });
+
   test("the period in words, an open end up to today", () => {
     const period = (from: string | null, to: string | null) =>
       accountStatementData({

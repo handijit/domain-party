@@ -269,7 +269,7 @@ describe("the sixth step", () => {
     migrateDataTables(db);
     migrateModule(db, {
       name: "party",
-      steps: PARTY_SCHEMA_STEPS.slice(0, -1),
+      steps: PARTY_SCHEMA_STEPS.slice(0, 5),
     });
     for (const table of [
       "party_contact",
@@ -289,7 +289,7 @@ describe("the sixth step", () => {
         insert.run(...columns.map((name) => row[name] as string));
     }
     expect(migratePartySchema(db)).toEqual({
-      from: PARTY_SCHEMA_VERSION - 1,
+      from: 5,
       to: PARTY_SCHEMA_VERSION,
     });
     expect(stored(db)).toEqual(stored(full));

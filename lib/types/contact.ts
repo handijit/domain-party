@@ -552,6 +552,22 @@ type ContactMergeResult = {
   /** The accounts that became one, per currency; empty without the store's `onAccountMerge`. */
   accounts: AccountMerge[];
 };
+/** What `contacts.unmerge` takes. */
+type ContactUnmergeInput = {
+  /** The duplicate that went. */
+  mergeId: ContactId;
+  /** Written to the journal. */
+  reason?: string | null;
+};
+/** What `contacts.unmerge` did. */
+type ContactUnmergeResult = {
+  /** The card that came back. */
+  contact: Contact;
+  /** The card it was merged into. */
+  kept: Contact;
+  /** The accounts that are two again. */
+  accounts: AccountMerge[];
+};
 /** An account that went and the one its ledger went to. */
 type AccountMerge = { fromId: AccountId; toId: AccountId };
 /** What `accounts.merge` takes: two accounts of one contact, in one currency. */
@@ -671,6 +687,8 @@ export type {
   AccountMemberInput,
   AccountMerge,
   AccountMergeInput,
+  ContactUnmergeInput,
+  ContactUnmergeResult,
   AccountMergeResult,
   Contact,
   ContactAddress,

@@ -41,6 +41,9 @@ type StatementDocumentLine = {
   debit: number | null;
   credit: number | null;
   balance: number;
+  /** The balance without its sign, and whose it is ("Borçlu", "Alacaklı"; "" when nothing is owed). */
+  balanceAmount: number;
+  balanceSide: string;
 };
 
 /** The data the statement's template (`statementTemplate`) reads. */
@@ -67,6 +70,8 @@ type StatementDocumentData = {
   asOf: string;
   printedOn: string;
   opening: number;
+  openingAmount: number;
+  openingSide: string;
   lines: StatementDocumentLine[];
   debitTotal: number;
   creditTotal: number;
@@ -95,6 +100,8 @@ const statementDocumentData = ({
 }: StatementDocumentInput): StatementDocumentData => {
   const labels = texts.statement;
   const code = account?.code ?? contact.code;
+  const sideOf = (balance: number): string =>
+    balance === 0 ? "" : balance > 0 ? labels.owesUs : labels.weOwe;
   const joined = (parts: readonly string[], separator: string): string =>
     parts.filter((part) => part !== "").join(separator);
   return {
@@ -125,6 +132,8 @@ const statementDocumentData = ({
     asOf: statement.to ?? printedOn,
     printedOn,
     opening: statement.opening,
+    openingAmount: Math.abs(statement.opening),
+    openingSide: sideOf(statement.opening),
     lines: statement.lines.map((line) => ({
       date: line.movement.date,
       dueDate: line.movement.dueDate,
@@ -134,6 +143,8 @@ const statementDocumentData = ({
       debit: line.debit === 0 ? null : line.debit,
       credit: line.credit === 0 ? null : line.credit,
       balance: line.balance,
+      balanceAmount: Math.abs(line.balance),
+      balanceSide: sideOf(line.balance),
     })),
     debitTotal: statement.debitTotal,
     creditTotal: statement.creditTotal,
@@ -174,9 +185,9 @@ ${field(labels.currency, "{{currencyNote}}")}
 <table class="hd-table">
 <thead><tr><th>${text(columns.date)}</th><th>${text(columns.dueDate)}</th><th>${text(columns.movementKind)}</th><th>${text(columns.reference)}</th><th>${text(columns.description)}</th><th class="num">${text(columns.debit)}</th><th class="num">${text(columns.credit)}</th><th class="num">${text(columns.runningBalance)}</th></tr></thead>
 <tbody>
-<tr><td colspan="7" class="hd-muted">${text(labels.opening)}</td><td class="num">{{opening | amount:currency}}</td></tr>
+<tr><td colspan="7" class="hd-muted">${text(labels.opening)}</td><td class="num">{{openingAmount | amount:currency}} {{openingSide}}</td></tr>
 {{#each lines as line}}
-<tr><td>{{line.date | day}}</td><td>{{line.dueDate | day}}</td><td>{{line.label}}</td><td>{{line.reference}}</td><td>{{line.description}}</td><td class="num">{{#if line.debit}}{{line.debit | amount:currency}}{{/if}}</td><td class="num">{{#if line.credit}}{{line.credit | amount:currency}}{{/if}}</td><td class="num">{{line.balance | amount:currency}}</td></tr>
+<tr><td>{{line.date | day}}</td><td>{{line.dueDate | day}}</td><td>{{line.label}}</td><td>{{line.reference}}</td><td>{{line.description}}</td><td class="num">{{#if line.debit}}{{line.debit | amount:currency}}{{/if}}</td><td class="num">{{#if line.credit}}{{line.credit | amount:currency}}{{/if}}</td><td class="num">{{line.balanceAmount | amount:currency}} {{line.balanceSide}}</td></tr>
 {{else}}
 <tr><td colspan="8" class="hd-muted">${text(labels.empty)}</td></tr>
 {{/each}}

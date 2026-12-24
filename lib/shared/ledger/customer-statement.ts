@@ -14,6 +14,8 @@ type StatementDocumentName = {
   readonly number: string;
   /** The document in words, for the printout ("İş emri IE000041"). */
   readonly label: string;
+  /** The day it is to be paid by (1.20); the printout has the column once a row says one. */
+  readonly dueOn?: string | null;
 };
 /** Names the document of a ledger row, or null when it is gone (the row is then named by its kind). */
 type StatementSource = (
@@ -109,7 +111,8 @@ const buildCustomerStatement = (
     for (;;) {
       const entry = waiting[0];
       if (entry === undefined || (until !== null && entry.at >= until)) return;
-      const { id, date, document, documentId, number, label } = entry.document;
+      const { id, date, document, documentId, dueOn, number, label } =
+        entry.document;
       rows.push({
         id,
         date,
@@ -117,6 +120,7 @@ const buildCustomerStatement = (
         documentId,
         number,
         label,
+        ...(dueOn === undefined ? {} : { dueOn }),
         debit: 0 as Kurus,
         credit: 0 as Kurus,
         balance,

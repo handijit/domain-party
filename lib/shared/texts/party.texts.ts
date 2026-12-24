@@ -285,6 +285,15 @@ const PARTY_TEXTS = {
     accountKindInvalid: "Hesap türünü listeden seçin.",
     responsibleMissing:
       "Seçilen sorumlu kişi bulunamadı; listeden yeniden seçin.",
+    unmergeNotMerged: "Bu kart başka bir kartla birleştirilmemiş.",
+    unmergeUnknown:
+      "Bu birleştirme programın eski bir sürümünde yapıldı; geri alınamaz.",
+    unmergeLater:
+      "Birleştirmeden sonra {what} yazıldı ({day}); hangi karta ait olduğu bilinemez, birleştirme geri alınamaz.",
+    unmergeChanged:
+      "Birleştirmede taşınan bir kayıt sonradan değişti; birleştirme geri alınamaz.",
+    unmergeTaken:
+      "Geri gelecek kaydın kodu artık başka bir kayıtta; önce onun kodunu değiştirin.",
     mergeSelf: "Bir kart kendisiyle birleştirilemez.",
     mergeBelow:
       "Kalacak kart, gidecek kartın alt hesabı; önce üst hesap bağını kaldırın.",
@@ -413,6 +422,11 @@ const PARTY_TEXTS = {
       "Kayıtlarımıza göre {day} günü itibarıyla bakiyeniz yukarıdaki gibidir. Mutabık değilseniz 15 gün içinde bildirmenizi rica ederiz.",
     reversal: "Ters kayıt",
   },
+  unmerge: {
+    movement: "yeni hesap hareketi",
+    note: "yeni not",
+    record: "yeni kayıt",
+  },
   supplierStatement: {
     party: "Tedarikçi",
     paid: "Ödenen",
@@ -430,6 +444,9 @@ const PARTY_TEXTS = {
     document: "Belge",
     paid: "Ödenen",
     owed: "Kalan borç",
+    dueOn: "Son ödeme",
+    dueNow: "Bugün ödenmesi gereken",
+    dueLater: "Vadesi gelmemiş",
     debitTotal: "Borç toplamı",
     paidTotal: "Ödenen toplamı",
     closing: "Toplam borcunuz",

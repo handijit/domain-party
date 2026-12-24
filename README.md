@@ -146,7 +146,9 @@ party.ledger.collect({
 Caller lookup and duplicates: `party.contacts.findByPhone("0532 123 45 67")` finds cards and
 contact people by their E.164 number; `suggestDuplicates({ name, taxNumber, phone, email })` names
 the likely twins and why; `contacts.merge({ keepId, mergeId, mergeVersion })` moves everything of
-the duplicate onto the card that stays (data's `mergeRecords`, `data_merge_map`).
+the duplicate onto the card that stays (data's `mergeRecords`, `data_merge_map`). `contacts.unmerge({ mergeId })`
+takes it back (1.20) until something is written for the card that stayed; the host's rows go back too,
+read from the journal, so a host journals what it moves (every package's `moveSubject` does).
 
 ## When to use it
 

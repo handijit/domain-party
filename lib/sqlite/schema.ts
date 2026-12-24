@@ -419,6 +419,15 @@ CREATE INDEX party_movement_day_idx ON party_movement (date, side, kind, amount)
 `;
 
 /**
+ * The seventh step (version 7, 1.20.0): the card being entered again is looked for by its e-mail
+ * without reading every card.
+ */
+const PARTY_SCHEMA_STEP_7_SQL = `
+CREATE INDEX party_contact_email_idx ON party_contact (lower(email))
+  WHERE email <> '' AND deleted_at IS NULL;
+`;
+
+/**
  * Every step, in order: step `n` takes the tables from version `n - 1` to `n`. An engine's
  * migration chain names these (or `PARTY_MODULE`), never one version's SQL alone, so that it
  * keeps up when a version is added.
@@ -430,6 +439,7 @@ const PARTY_SCHEMA_STEPS: readonly ModuleStep[] = Object.freeze([
   PARTY_SCHEMA_STEP_4_SQL,
   PARTY_SCHEMA_STEP_5_SQL,
   PARTY_SCHEMA_STEP_6_SQL,
+  PARTY_SCHEMA_STEP_7_SQL,
 ]);
 
 /** The version this package's store expects. */
