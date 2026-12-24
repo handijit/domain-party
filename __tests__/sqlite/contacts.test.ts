@@ -647,6 +647,74 @@ describe("tags, groups and notes", () => {
   });
 });
 
+describe("a note changed", () => {
+  test("its text and its promise, one at a time, checked and journaled as when it was added", () => {
+    const { store, db } = openStore({}, { actor: "u7" });
+    const ada = store.contacts.save({ kind: "customer", name: "Ada" });
+    const note = store.notes.add({
+      contactId: ada.id,
+      text: "Söz verdi",
+      promiseDate: "2026-11-20",
+      promiseAmount: k(50_000),
+    });
+    const moved = store.notes.update(note.id, note.version, {
+      promiseDate: "2026-12-01",
+    });
+    expect(moved).toMatchObject({
+      text: "Söz verdi",
+      promiseDate: "2026-12-01",
+      promiseAmount: 50_000,
+      at: note.at,
+      version: note.version + 1,
+    });
+    // What the page read before is older now.
+    expect(() =>
+      store.notes.update(note.id, note.version, { text: "x" })
+    ).toThrow(expect.objectContaining({ code: "VERSION_CONFLICT" }));
+    const said = store.notes.update(note.id, moved.version, {
+      text: " Aradı ",
+      promiseAmount: null,
+    });
+    expect(said).toMatchObject({ text: "Aradı", promiseAmount: null });
+    expect(store.notes.list(ada.id)).toEqual([said]);
+    for (const [change, field] of [
+      [{ text: " " }, "text"],
+      [{ promiseDate: "2026-02-30" }, "promiseDate"],
+      [{ promiseAmount: k(0) }, "promiseDate"],
+    ] as const)
+      expect(
+        refusal(() => store.notes.update(note.id, said.version, change))
+      ).toEqual({ code: "INVALID", fields: [field] });
+    expect(
+      db
+        .prepare(
+          "SELECT op, actor_user_id FROM data_journal WHERE row_id = ? ORDER BY seq"
+        )
+        .all(note.id)
+    ).toEqual(
+      ["insert", "update", "update"].map((op) => ({ op, actor_user_id: "u7" }))
+    );
+    store.notes.remove(note.id, said.version);
+    expect(
+      refusal(() => store.notes.update(note.id, said.version + 1, {})).code
+    ).toBe("NOT_FOUND");
+  });
+
+  test("not by one who may not see it", () => {
+    const { store } = openStore({ hasPermission: () => false });
+    const ada = store.contacts.save({ kind: "customer", name: "Ada" });
+    const note = store.notes.add({
+      contactId: ada.id,
+      text: "Görüşme",
+      permission: "people.guidance",
+    });
+    expect(
+      refusal(() => store.notes.update(note.id, note.version, { text: "x" }))
+        .code
+    ).toBe("NOT_FOUND");
+  });
+});
+
 describe("the journal", () => {
   test("every write of a card is journaled with its actor", () => {
     const { store, db } = openStore({}, { actor: "u3" });

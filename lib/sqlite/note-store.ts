@@ -16,7 +16,7 @@ import { invalid } from "./account-store";
 import type { StoreContext } from "./context";
 import type { Readers } from "./readers";
 import { type NoteRow, toNote } from "./rows";
-import type { NoteInput, NotesApi } from "./store-types";
+import type { NoteInput, NotesApi, NoteUpdate } from "./store-types";
 
 /** A permission key as `access` names one: dotted lower-case words (`people.guidance`). */
 const PERMISSION = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$/;
@@ -62,22 +62,32 @@ const createNoteStore = (ctx: StoreContext, readers: Readers): NotesApi => {
       .filter(visible)
       .map(toNote);
 
+  /** What is written of a note, as it is kept; refuses an empty text and an impossible promise. */
+  const written = ({
+    promiseAmount = null,
+    promiseDate = null,
+    text,
+  }: Pick<NoteInput, "promiseAmount" | "promiseDate" | "text">) => {
+    const said = text.trim();
+    if (said === "")
+      throw invalid([{ field: "text", message: errors.noteRequired }]);
+    if (
+      (promiseDate !== null && !isCalendarDate(promiseDate)) ||
+      (promiseAmount !== null &&
+        !(Number.isSafeInteger(promiseAmount) && promiseAmount > 0))
+    )
+      throw invalid([{ field: "promiseDate", message: errors.promiseInvalid }]);
+    return {
+      text: said,
+      promise_date: promiseDate,
+      promise_amount: promiseAmount,
+    };
+  };
+
   const add = (input: NoteInput): ContactNote =>
     ctx.transaction(() => {
       const contact = readers.requireContact(input.contactId);
-      const text = input.text.trim();
-      if (text === "")
-        throw invalid([{ field: "text", message: errors.noteRequired }]);
-      const promiseDate = input.promiseDate ?? null;
-      const promiseAmount = input.promiseAmount ?? null;
-      if (
-        (promiseDate !== null && !isCalendarDate(promiseDate)) ||
-        (promiseAmount !== null &&
-          !(Number.isSafeInteger(promiseAmount) && promiseAmount > 0))
-      )
-        throw invalid([
-          { field: "promiseDate", message: errors.promiseInvalid },
-        ]);
+      const values = written(input);
       const currency = (input.currency ?? contact.currency)
         .trim()
         .toUpperCase();
@@ -101,14 +111,39 @@ const createNoteStore = (ctx: StoreContext, readers: Readers): NotesApi => {
           contact_id: contact.id,
           at: ctx.now(),
           user_id: input.userId === undefined ? ctx.actor() : input.userId,
-          text,
-          promise_date: promiseDate,
-          promise_amount: promiseAmount,
+          ...values,
           currency,
           channel,
           outcome: (input.outcome ?? "").trim(),
           permission,
         }) as NoteRow
+      );
+    });
+
+  const update = (
+    id: NoteId,
+    version: number,
+    change: NoteUpdate
+  ): ContactNote =>
+    ctx.transaction(() => {
+      const row = get<NoteRow>(
+        "SELECT * FROM party_note WHERE id = ? AND deleted_at IS NULL",
+        id
+      );
+      // A note the user may not see is not there for them.
+      if (row === undefined || !visible(row))
+        throw partyError(texts, "noteNotFound");
+      const {
+        promiseAmount = row.promise_amount as Kurus | null,
+        promiseDate = row.promise_date,
+        text = row.text,
+      } = change;
+      return toNote(
+        stores.note.update(
+          id,
+          version,
+          written({ text, promiseDate, promiseAmount })
+        ) as NoteRow
       );
     });
 
@@ -187,7 +222,7 @@ const createNoteStore = (ctx: StoreContext, readers: Readers): NotesApi => {
       );
   };
 
-  return { list, add, remove, promises };
+  return { list, add, update, remove, promises };
 };
 
 export { createNoteStore, promiseStatusOf };

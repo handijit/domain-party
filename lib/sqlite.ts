@@ -50,6 +50,7 @@ export type {
   LinksApi,
   MembersApi,
   NoteInput,
+  NoteUpdate,
   NotesApi,
   PartyStore,
   PersonReplaceResult,

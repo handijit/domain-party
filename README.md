@@ -459,7 +459,8 @@ Texts: `PARTY_TEXTS` (Turkish, replaceable). Refusals: `PartyError`, `isPartyErr
 `groups`, `notes`, `accounts`, `members`, `ledger` and `imports`; `addresses.get(id)` reads one
 live location (null when removed or unknown) for a module that names it; `contacts.restore`,
 `addresses.restore` and `persons.restore` (`(id, version)`, the removed row's version) bring a
-removed one back and answer it. Options: `timeZone` (default
+removed one back and answer it. `notes.update(id, version, { text?, promiseDate?,
+promiseAmount? })` changes a kept note or its payment promise. Options: `timeZone` (default
 `Europe/Istanbul`), `kinds` (the host's movement kinds), `cash` (the `CashBridge`), `texts`,
 `isContactInUse` (a reason that stops a removal), `uniqueTaxNumber` (default true), `codes`,
 `hasPermission` (notes that need a permission), `onContactMerge` (the host moves its own

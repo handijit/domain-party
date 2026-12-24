@@ -6,6 +6,14 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.18.0] - 2026-12-24
+
+### Added
+
+- `notes.update(id, version, { text?, promiseDate?, promiseAmount? })`: a kept note's text and payment promise are
+  changed, checked as `notes.add` checks them, refused when somebody changed the note meanwhile, and journaled.
+  A field left out stays; null takes the promise's day or amount off.
+
 ## [1.17.1] - 2026-12-24
 
 ### Fixed

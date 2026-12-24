@@ -122,6 +122,10 @@ type NoteInput = {
    */
   permission?: string;
 };
+/** What may change on a note that is kept: a field left out stays, null takes it off. */
+type NoteUpdate = Partial<
+  Pick<NoteInput, "promiseAmount" | "promiseDate" | "text">
+>;
 /** What `persons.replace` did: the person whose role ended and the one who took it over. */
 type PersonReplaceResult = {
   ended: ContactPerson;
@@ -291,6 +295,8 @@ type NotesApi = {
   /** Newest first; a note with a permission only when `hasPermission` grants it. */
   list: (contactId: ContactId) => ContactNote[];
   add: (input: NoteInput) => ContactNote;
+  /** Changes the text or the promise, checked as `add` checks them; its day, author and currency stay. */
+  update: (id: NoteId, version: number, change: NoteUpdate) => ContactNote;
   remove: (id: NoteId, version: number) => void;
   /**
    * The payment promises (söz) with what was paid toward each and its state, by promise day:
@@ -506,6 +512,7 @@ export type {
   LinksApi,
   MembersApi,
   NoteInput,
+  NoteUpdate,
   NotesApi,
   PersonReplaceResult,
   PersonsApi,
