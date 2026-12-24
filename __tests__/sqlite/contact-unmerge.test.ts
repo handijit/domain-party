@@ -52,12 +52,24 @@ const world = (options: PartyStoreOptions = {}) => {
         });
       }
     };
-  const opened: ReturnType<typeof openStore> = openStore({
-    cash: createMemoryCashBridge(),
-    onContactMerge: (from, to) => move("contact_id", true)(from, to),
-    onAccountMerge: (from, to) => move("account_id", false)(from, to),
-    ...options,
-  });
+  let lockedThrough = "";
+  const opened: ReturnType<typeof openStore> = openStore(
+    {
+      cash: createMemoryCashBridge(),
+      onContactMerge: (from, to) => move("contact_id", true)(from, to),
+      onAccountMerge: (from, to) => move("account_id", false)(from, to),
+      ...options,
+    },
+    {
+      // A host's period lock (`createPeriodLockGuard`): no movement is written into a closed day.
+      beforeWrite: ({ op, previous, row, table }) => {
+        if (table.name !== "party_movement" || op === "link") return;
+        for (const day of [row["date"], previous?.["date"]])
+          if (typeof day === "string" && day <= lockedThrough)
+            throw new Error(`locked: ${day}`);
+      },
+    }
+  );
   const { data, db, store } = opened;
   db.exec(
     "CREATE TABLE host_job (id TEXT PRIMARY KEY, contact_id TEXT, account_id TEXT, version INTEGER NOT NULL DEFAULT 1, updated_at TEXT, deleted_at TEXT)"
@@ -150,6 +162,9 @@ const world = (options: PartyStoreOptions = {}) => {
     expectSound,
     job,
     jobs,
+    lock: (day: string): void => {
+      lockedThrough = day;
+    },
     merge,
     opening,
     shown,
@@ -283,6 +298,62 @@ describe("contacts.unmerge", () => {
       dollars.map(({ accounts }) => accounts[0]?.open)
     );
     usd.expectSound();
+  });
+
+  describe("in a closed month", () => {
+    /** The movements of the closed month as they were written, whoever they are of. */
+    const october = ({ db }: ReturnType<typeof world>) =>
+      db
+        .prepare(
+          `SELECT id, date, due_date, kind, side, amount, amount_base, reference, description,
+             reversed_by FROM party_movement WHERE date <= '2026-10-31' ORDER BY id`
+        )
+        .all();
+    const two = (currency = "TRY") => {
+      const w = world();
+      const [keep, gone] = [w.card("Ada", currency), w.card("Ada", currency)];
+      const at = (rate: number) =>
+        currency === "TRY" ? {} : { rate: r(rate), rateDate: "2026-10-01" };
+      w.opening(keep, 50_000, {
+        date: "2026-10-01",
+        dueOn: "2026-11-20",
+        ...at(40_000_000),
+      });
+      w.opening(gone, 30_000, { date: "2026-10-02", ...at(44_000_000) });
+      w.collect(gone, 45_000, { date: "2026-10-20", ...at(46_000_000) });
+      return { ...w, keep, gone };
+    };
+
+    test.each(["TRY", "USD"])(
+      "two cards with a devir each are merged and taken back (%s)",
+      (currency) => {
+        for (const locksBetween of [false, true]) {
+          const w = two(currency);
+          const { gone, keep, store } = w;
+          const before = w.shown(keep, gone);
+          const written = october(w);
+          if (!locksBetween) w.lock("2026-10-31");
+          w.merge(keep, gone);
+          expect(october(w)).toEqual(written);
+          expect(store.ledger.balance(keep.account).balance).toBe(35_000);
+          expect(store.ledger.openingBalance(keep.account)).toMatchObject({
+            amount: 80_000,
+            side: "debit",
+            date: "2026-10-01",
+          });
+          w.expectSound();
+          w.lock("2026-10-31");
+          store.contacts.unmerge({ mergeId: gone.id });
+          expect(october(w)).toEqual(written);
+          const open = (cards: ReturnType<typeof w.shown>) =>
+            cards.map(({ accounts }) =>
+              accounts.map(({ balance, open: debts }) => [balance, debts])
+            );
+          expect(open(w.shown(keep, gone))).toEqual(open(before));
+          w.expectSound();
+        }
+      }
+    );
   });
 
   test("without the host's hook only the card and its accounts go back", () => {

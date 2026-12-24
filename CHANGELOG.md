@@ -16,6 +16,7 @@ All notable changes to this package are documented here. The format follows
   something was written for the card that stayed. A merge made by an earlier version is not taken back.
   `contacts.lastMerged(keepId)` names the last card merged into one, none when an earlier
   version merged it.
+- `ledger.openingBalance(accountId)` and `openingBalanceSql(accountId, side)`: an account's devirs together.
 - `contacts.derived(work)` runs a scan of the program's own: what it writes does not stop an `unmerge`, which takes it
   back; a row of it the user touched does. `onContactUnmerge(contactId, keptId)` runs the scans again for both cards.
 - The customer's statement: `dueOn` of a row prints a "Son ödeme" column, `dues` the lines "Bugün ödenmesi gereken" and
@@ -23,10 +24,14 @@ All notable changes to this package are documented here. The format follows
 
 ### Changed
 
+- Two cards merged keep a devir each, on the day it was written, in place of one for both; the exchange differences
+  of the merge are dated today. A merge and its taking back therefore work after the month was closed and leave its
+  figures as they were. A host that reads a devir by its source reads `openingBalance` or `openingBalanceSql` instead.
 - The statement's period has a wider box and stays on one line.
 - The reconciliation letter and the account statement say whose each running balance is ("154.400,00 Alacaklı") instead
   of a sign. A template a user changed keeps reading `balance` and `opening`.
-- Looking for a card being entered again reads an index for the e-mail (schema 7; the migration runs by itself).
+- Looking for a card being entered again reads an index for the e-mail, and the devirs have one of their own (schema 7; the
+  migration runs by itself).
 
 ## [1.19.0] - 2026-12-24
 

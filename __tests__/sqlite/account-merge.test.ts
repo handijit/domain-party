@@ -102,7 +102,7 @@ describe("merging two cards", () => {
     ]);
   });
 
-  test("with it the accounts become one: one devir, one ledger, one debtor", () => {
+  test("with it the accounts become one: one ledger, one debtor, each devir as it was", () => {
     const w = world();
     const { store, card, moved, data } = w;
     const keep = card();
@@ -127,13 +127,11 @@ describe("merging two cards", () => {
     expect(
       store.accounts.forContact(keep.contact.id).map((row) => row.id)
     ).toEqual([keep.account]);
-    expect(
-      store.ledger.findSourceDebt({
-        accountId: keep.account,
-        sourceType: "party.account",
-        sourceId: keep.account,
-      })
-    ).toMatchObject({ amount: 80_000, date: "2026-10-01", side: "debit" });
+    expect(store.ledger.openingBalance(keep.account)).toMatchObject({
+      amount: 80_000,
+      date: "2026-11-01",
+      side: "debit",
+    });
     // The payment keeps its id and its match with the work; what the devirs freed closes the oldest.
     expect(
       store.ledger.openDebts({ accountId: keep.account }).map((row) => ({
@@ -141,7 +139,7 @@ describe("merging two cards", () => {
         dueOn: row.dueOn,
       }))
     ).toEqual([
-      { open: 50_000, dueOn: "2026-11-10" },
+      { open: 50_000, dueOn: "2026-11-20" },
       { open: 10_000, dueOn: null },
     ]);
     expect(
@@ -156,7 +154,16 @@ describe("merging two cards", () => {
       data.db.prepare("SELECT COUNT(*) AS n FROM data_merge_map").get()
     ).toEqual({ n: 2 });
     expectSound(w);
-    // The devir of the joined account is still the one a later correction replaces.
+    // The same total leaves both; a correction puts one row in their place.
+    const devirs = () =>
+      store.ledger
+        .accountStatement({ accountId: keep.account })
+        .rows.filter(({ kind }) => kind === "opening")
+        .map(({ debit }) => debit);
+    expect(
+      opening(store, keep.account, 80_000, { dueOn: "2026-11-25" }).change
+    ).toBe("none");
+    expect(devirs().sort()).toEqual([30_000, 50_000]);
     opening(store, keep.account, 10_000, { date: "2026-10-01" });
     expect(store.ledger.balance(keep.account).balance).toBe(-10_000);
     expect(
@@ -230,10 +237,29 @@ describe("accounts.merge", () => {
       ...more,
     });
 
-  test("a devir on each side leaves the difference on the larger one's side", () => {
+  /** One record's part on an account: a debt, or a credit the host posted. */
+  const part = (
+    store: PartyStore,
+    accountId: AccountId,
+    amount: number,
+    { side = "debit", ...more }: Record<string, unknown> = {}
+  ) =>
+    side === "debit"
+      ? work(store, accountId, 7, amount, { date: "2026-11-01", ...more })
+      : store.ledger.post({
+          accountId,
+          date: "2026-11-01",
+          kind: "charge",
+          side: "credit",
+          amount: k(amount),
+          sourceType: WORK,
+          sourceId: sourceId(7),
+        });
+
+  test("a record's debt here and credit there leave the difference on the larger one's side", () => {
     const owed = pair();
-    opening(owed.store, owed.keep, 10_000, { dueOn: "2026-12-01" });
-    opening(owed.store, owed.gone, 25_000, { side: "credit" });
+    part(owed.store, owed.gone, 25_000, { side: "credit" });
+    part(owed.store, owed.keep, 10_000, { dueOn: "2026-12-01" });
     const { account, moved } = merge(owed);
     expect(account.id).toBe(owed.keep);
     expect(moved["party_movement.account_id"]).toBeGreaterThan(0);
@@ -241,11 +267,11 @@ describe("accounts.merge", () => {
     expectSound(owed);
 
     const owing = pair();
-    opening(owing.store, owing.keep, 25_000, {
+    part(owing.store, owing.gone, 10_000, { side: "credit" });
+    part(owing.store, owing.keep, 25_000, {
       date: "2026-10-20",
       dueOn: "2026-12-01",
     });
-    opening(owing.store, owing.gone, 10_000, { side: "credit" });
     merge(owing);
     expect(
       owing.store.ledger.openDebts({ accountId: owing.keep })
@@ -258,8 +284,8 @@ describe("accounts.merge", () => {
     expectSound(owing);
 
     const even = pair();
-    opening(even.store, even.keep, 10_000);
-    opening(even.store, even.gone, 10_000, { side: "credit" });
+    part(even.store, even.gone, 10_000, { side: "credit" });
+    part(even.store, even.keep, 10_000);
     merge(even);
     expect(even.store.ledger.balance(even.keep).balance).toBe(0);
     expect(
@@ -270,11 +296,11 @@ describe("accounts.merge", () => {
 
   test("two debts in a foreign currency keep their lira value", () => {
     const w = pair("USD");
-    opening(w.store, w.keep, 10_000, {
+    part(w.store, w.keep, 10_000, {
       rate: r(40_000_000),
       rateDate: "2026-11-01",
     });
-    opening(w.store, w.gone, 30_000, {
+    part(w.store, w.gone, 30_000, {
       rate: r(44_000_000),
       rateDate: "2026-11-02",
     });
@@ -282,8 +308,8 @@ describe("accounts.merge", () => {
     expect(
       w.store.ledger.findSourceDebt({
         accountId: w.keep,
-        sourceType: "party.account",
-        sourceId: w.keep,
+        sourceType: WORK,
+        sourceId: sourceId(7),
       })
     ).toMatchObject({
       amount: 40_000,

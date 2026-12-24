@@ -21,7 +21,7 @@ import {
   fromContactAmount,
   invalidFields,
   isPartyError,
-  PARTY_RECORD_TYPES,
+  openingBalanceSql,
   PARTY_TEXTS,
   PartyError,
   partyError,
@@ -398,11 +398,7 @@ const contactRecordService = (
       LEFT JOIN party_item_due d ON d.movement_id = o.movement_id AND d.deleted_at IS NULL
       WHERE ${scopeSql(codes)} AND ${dueDaySql(dueBy, "o")} < ${quote(today())}), 0)`;
   const openingSql = (side: "debit" | "credit", code: string): string =>
-    `COALESCE((SELECT m.amount FROM party_movement m
-      WHERE m.source_type = '${PARTY_RECORD_TYPES.account}'
-        AND m.source_id = ${byContact ? mainSql("c.id", [code]) : "a.id"}
-        AND m.kind = 'opening' AND m.side = '${side}'
-        AND m.reversal_of IS NULL AND m.reversed_by IS NULL), 0)`;
+    openingBalanceSql(byContact ? mainSql("c.id", [code]) : "a.id", side);
   const LAST_MOVEMENT = `(SELECT MAX(m.date) FROM party_account pa
     JOIN party_movement m ON m.account_id = pa.id
     WHERE ${scopeSql(currencies)} AND m.amount > 0
@@ -932,11 +928,7 @@ const contactRecordService = (
     if (account === null && isNone) return;
     const accountId =
       account ?? party.accounts.save({ contactId, currency: code }).id;
-    const posted = party.ledger.findSourceDebt({
-      accountId,
-      sourceType: PARTY_RECORD_TYPES.account,
-      sourceId: accountId,
-    });
+    const posted = party.ledger.openingBalance(accountId);
     // An emptied field takes back its own side only.
     if (
       isNone &&

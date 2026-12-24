@@ -24,6 +24,7 @@ import type {
   MovementOrigin,
   MovementSide,
   OpenDebt,
+  OpeningBalance,
   OpeningBalanceInput,
   PartyLedgerEvent,
   PostingInput,
@@ -61,7 +62,8 @@ type DebtCore = {
   allocate: (
     debitId: MovementId,
     creditId: MovementId,
-    amount?: Kurus
+    amount?: Kurus,
+    differenceOn?: string
   ) => Allocation;
   requireMovement: (id: MovementId) => Movement;
 };
@@ -124,6 +126,7 @@ type DebtLedger = Pick<
   | "receivables"
   | "removeSourceDebt"
   | "findSourceDebt"
+  | "openingBalance"
   | "setOpeningBalance"
   | "setDue"
   | "openDebts"
@@ -134,11 +137,13 @@ type DebtLedger = Pick<
 > & {
   /**
    * `settle` inside the caller's transaction, the account already read; with `only`, no more than
-   * those movements of one side are closed.
+   * those movements of one side are closed. `differenceOn` is the day of an exchange difference:
+   * a merge is written today, whatever the days of what it matches.
    */
   settleAccount: (
     accountId: string,
-    only?: { side: MovementSide; ids: ReadonlySet<string> }
+    only?: { side: MovementSide; ids: ReadonlySet<string> },
+    differenceOn?: string
   ) => Allocation[];
 };
 
@@ -223,7 +228,11 @@ const createDebtLedger = (
    * Matches the account's open credits, oldest first, with its open debits, oldest first (by
    * date, then age): a payment closes the oldest debt, an advance the debt posted after it.
    */
-  const settleAccount: DebtLedger["settleAccount"] = (accountId, only) => {
+  const settleAccount: DebtLedger["settleAccount"] = (
+    accountId,
+    only,
+    differenceOn
+  ) => {
     const openOf = (side: MovementSide): Movement[] => {
       const open = openByAge(accountId, side);
       return only?.side === side
@@ -246,7 +255,8 @@ const createDebtLedger = (
           core.allocate(
             (debits[index] as Movement).id,
             credit.id,
-            take as Kurus
+            take as Kurus,
+            differenceOn
           )
         );
         open -= take;
@@ -573,28 +583,90 @@ const createDebtLedger = (
       });
     });
 
+  /** The account's live devirs: its own first, then those of the cards merged into it. */
+  const openingsOf = (accountId: string): Movement[] =>
+    all<MovementRow>(
+      `${MOVEMENT_SELECT} WHERE m.source_type = '${PARTY_RECORD_TYPES.account}'
+         AND m.account_id = ? AND ${LIVE} ORDER BY m.source_id <> m.account_id, m.id`,
+      accountId
+    ).map(toMovement);
+
+  const openingBalance = (accountId: AccountId): OpeningBalance | null => {
+    const rows = openingsOf(accountId);
+    const [main] = rows;
+    if (main === undefined) return null;
+    const total = rows.reduce(
+      (sum, row) => sum + (row.side === "debit" ? row.amount : -row.amount),
+      0
+    );
+    return {
+      amount: Math.abs(total) as Kurus,
+      side: total < 0 ? "credit" : "debit",
+      date: main.date,
+      rate: main.rate,
+      rateDate: main.rateDate,
+    };
+  };
+
   const setOpeningBalance = (input: OpeningBalanceInput): SourceDebtResult => {
     const side = input.side ?? "debit";
     if (side === "credit" && typeof input.dueOn === "string")
       throw new TypeError(
         "ledger.setOpeningBalance: an opening credit has no payment day; leave dueOn out"
       );
-    return upsert({
-      accountId: input.accountId,
-      // The account is the opening balance's source: one live devir per account.
-      sourceType: PARTY_RECORD_TYPES.account,
-      sourceId: input.accountId,
-      kind: "opening",
-      side,
-      sideFixed: false,
-      origin: "opening",
-      amount: input.amount,
-      date: input.date,
-      reference: "",
-      description: (input.description ?? "").trim(),
-      dueOn: input.dueOn,
-      rate: input.rate,
-      rateDate: input.rateDate,
+    const set = (): SourceDebtResult =>
+      upsert({
+        accountId: input.accountId,
+        // The account is the opening balance's source; a merged card's own stands beside it.
+        sourceType: PARTY_RECORD_TYPES.account,
+        sourceId: input.accountId,
+        kind: "opening",
+        side,
+        sideFixed: false,
+        origin: "opening",
+        amount: input.amount,
+        date: input.date,
+        reference: "",
+        description: (input.description ?? "").trim(),
+        dueOn: input.dueOn,
+        rate: input.rate,
+        rateDate: input.rateDate,
+      });
+    return ctx.transaction(() => {
+      const rows = openingsOf(input.accountId);
+      const now = openingBalance(input.accountId);
+      const main = rows[0];
+      const merged = rows.filter(
+        ({ sourceId }) => sourceId !== input.accountId
+      );
+      if (now === null || main === undefined || merged.length === 0)
+        return set();
+      // Of a merged account: the same total leaves each devir as it was written.
+      if (
+        now.amount === input.amount &&
+        (now.amount === 0 || now.side === side) &&
+        now.date === input.date &&
+        (input.rate === undefined || input.rate === now.rate)
+      ) {
+        if (input.dueOn !== undefined)
+          for (const row of rows)
+            if (row.side === "debit") writeDue(row, input.dueOn);
+        return {
+          change: "none",
+          movement: core.requireMovement(main.id),
+          previous: main,
+          allocations: [],
+        };
+      }
+      for (const row of merged) {
+        const due = dueRowOf(row.id);
+        if (due !== undefined) stores.itemDue.remove(due.id, due.version);
+        core.reverseMovement(row, {});
+      }
+      const result = set();
+      return result.change === "none"
+        ? { ...result, allocations: settleAccount(input.accountId) }
+        : result;
     });
   };
 
@@ -842,6 +914,7 @@ const createDebtLedger = (
     receivables,
     removeSourceDebt,
     findSourceDebt,
+    openingBalance,
     setOpeningBalance,
     setDue,
     openDebts,

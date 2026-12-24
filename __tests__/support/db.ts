@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 
 import { createDataContext, migrateDataTables } from "@handijitcom/data/sqlite";
-import type { DataContext } from "@handijitcom/data/sqlite";
+import type { DataContext, WriteEvent } from "@handijitcom/data/sqlite";
 import { asKurus, asRate6 } from "@handijitcom/decimal";
 import type { Kurus, Rate6 } from "@handijitcom/decimal";
 
@@ -26,13 +26,22 @@ const openDb = (): DatabaseSync => {
  */
 const openStore = (
   options: PartyStoreOptions = {},
-  { actor = "u1" as string | null, start = NOW } = {}
+  {
+    actor = "u1" as string | null,
+    start = NOW,
+    beforeWrite,
+  }: {
+    actor?: string | null;
+    start?: number;
+    beforeWrite?: (event: WriteEvent) => void;
+  } = {}
 ) => {
   const db = openDb();
   let now = start;
   const data: DataContext = createDataContext(db, {
     now: () => (now += 1),
     actor: () => actor,
+    ...(beforeWrite === undefined ? {} : { beforeWrite }),
   });
   const store = createPartyStore(data, options);
   /** Moves the clock to an instant (UTC text). */

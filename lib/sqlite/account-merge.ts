@@ -75,9 +75,9 @@ const createAccountMerge = (
   const { all, get, run, texts, stores } = ctx;
 
   /**
-   * One movement in place of the two both accounts hold of one source (the devir, a record both
-   * owed a part of): a source is posted once per account. It keeps the earlier day and payment
-   * day and adds the amounts by their side.
+   * One movement in place of the two both accounts hold of one record they owed a part of: a
+   * source is posted once per account. It keeps the earlier day and payment day and adds the
+   * amounts by their side.
    */
   const joinMovements = (kept: Movement, gone: Movement): void => {
     const dues = [kept, gone].flatMap((movement) =>
@@ -137,13 +137,37 @@ const createAccountMerge = (
       `SELECT k.id AS kept, m.id AS gone FROM party_movement m
        JOIN party_movement k ON k.account_id = ? AND k.source_type = m.source_type
          AND k.reversal_of IS NULL AND k.reversed_by IS NULL
-         AND ((m.source_type = '${PARTY_RECORD_TYPES.account}' AND m.source_id = m.account_id
-             AND k.source_id = k.account_id)
-           OR k.source_id = m.source_id)
+         AND k.source_id = m.source_id
        WHERE m.account_id = ? AND ${LIVE} ORDER BY m.created_at, m.id`,
       to,
       from
     ).map(({ kept, gone }) => [movementOf(kept), movementOf(gone)]);
+
+  /**
+   * Both accounts have a devir: the one that comes over stays the row it was, on its own day, so
+   * that a closed month's figures stand and the merge can be taken back after the month was closed.
+   * It is its own source from now on, for the account is the source of the other.
+   */
+  const keepOpening = (from: AccountId, to: AccountId): void => {
+    const row = get<{ id: string }>(
+      `SELECT m.id FROM party_movement m
+       JOIN party_movement k ON k.source_type = m.source_type AND k.source_id = ?2
+         AND k.account_id = ?2 AND k.reversal_of IS NULL AND k.reversed_by IS NULL
+       WHERE m.source_type = '${PARTY_RECORD_TYPES.account}' AND m.source_id = ?1
+         AND m.account_id = ?1 AND ${LIVE}`,
+      from,
+      to
+    );
+    if (row === undefined) return;
+    run("UPDATE party_movement SET source_id = id WHERE id = ?", row.id);
+    ctx.data.journal.append({
+      table: "party_movement",
+      rowId: row.id,
+      op: "update",
+      version: null,
+      changes: { source_id: [from, row.id] },
+    });
+  };
 
   const movementOf = (id: string): Movement =>
     toMovement(
@@ -175,6 +199,7 @@ const createAccountMerge = (
         throw partyError(texts, "accountMergeCurrency");
       for (const [kept, gone] of collisions(from.id, keep.id))
         joinMovements(kept, gone);
+      keepOpening(from.id, keep.id);
       // A member who owns the kept account, or is its member already.
       for (const row of all<{ id: string; version: number }>(
         `SELECT id, version FROM party_account_member
@@ -199,7 +224,7 @@ const createAccountMerge = (
       ])
         run(`DELETE FROM ${table} WHERE account_id = ?`, from.id);
       ledger.rebuildBalances([keep.id]);
-      core.settleAccount(keep.id);
+      core.settleAccount(keep.id, undefined, ctx.today());
       onAccountMerge(from.id, keep.id);
       return { account: requireAccount(keep.id), moved };
     });

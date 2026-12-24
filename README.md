@@ -243,9 +243,12 @@ party.ledger.accountSummary(accountId); // { balance, openItems, oldestOpenDate,
 - **Taking a movement back** (`reverse`): what it had closed is open again and is settled at once with
   what else the account has open, so no host has to remember `settle`. A host that posts the movement
   again and matches it itself passes `{ settle: false }`.
-- **Opening balance** (`setOpeningBalance`): one live devir per account (its source is the
+- **Opening balance** (`setOpeningBalance`): the account's devir (its source is the
   account, `party.account`), debit (önceki borcu) or credit, set again or removed at 0; `Devir` on
-  the statement.
+  the statement. After a merge the card that came over keeps its own row beside it, on its own day:
+  `openingBalance(accountId)` and the SQL `openingBalanceSql("a.id", "debit")` answer their sum (a host's
+  list reads these, never a row by its source). Setting the same total changes nothing; another one
+  puts one row in their place.
 - **Payment day** (vade, `setDue`, `party_item_due`): on an open debit, not before its date;
   null clears it; `version` locks it (`dueVersion`). It follows the debt when the debt is set
   again. A debt without one is never overdue. `openDebts({ accountId, today })` lists the open
@@ -328,7 +331,7 @@ serviceRecordOps(CUSTOMER, customers, { track, transaction, batches });
   accounts up, one set of amount fields per currency (`balance`, `balance_usd`, `balance_has_g`;
   `contactMoneyField`).
 - **Önceki borcu** (`opening_balance`) and **Önceki borcumuz** (`opening_payable`) are the two sides
-  of the account's one devir; it keeps its first day when it is corrected.
+  of the account's devirs together; the first day is kept when it is corrected.
 - **Columns**: `balance`, `overdue`, `last_movement`, `is_debtor`, `is_overdue`, `is_over_limit`.
   Filters: `kind`, `status`, `lifecycle`, `source`, `parent`, `group`, `role`, `tag`, `currency`,
   `debtor`, `overdue`, `over-limit`, `last-movement` and the extension's. Sorts: `name`, `code`,
@@ -384,8 +387,10 @@ deposit come from the host: this package imports neither the documents nor the t
 
 `contacts.merge` leaves the card with both cards' accounts. With the store's `onAccountMerge(from, to)`
 the two cards' own accounts of one currency become one (`accounts.merge` does it for two accounts
-of a card): the movements keep their ids, the two devirs become one, members and payment days come
-over, and the account is settled oldest first. A family's, a household's or a unit's account stays
+of a card): the movements keep their ids and days, each devir its own row, members and payment days come
+over, and the account is settled oldest first; an exchange difference of that is dated today. So a merge and
+its taking back pass a closed period and leave its figures alone. Only parts of one record both accounts owed
+(`setSourceDebts`) become one movement, on the earlier day; a closed day refuses that. A family's, a household's or a unit's account stays
 its own. The hook moves every account column the other modules keep, in the same transaction; a module
 left out would still name the removed account.
 

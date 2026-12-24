@@ -650,6 +650,16 @@ type OpeningBalanceInput = {
   rate?: Rate6;
   rateDate?: string | null;
 };
+/** What `ledger.openingBalance` answers: an account's devirs together, a merged card's among them. */
+type OpeningBalance = {
+  amount: Kurus;
+  /** `debit`: owed to us (önceki borcu); `credit`: owed by us. */
+  side: MovementSide;
+  /** The account's own devir's day and rate. */
+  date: string;
+  rate: Rate6;
+  rateDate: string | null;
+};
 /** What setting a source's debt (or the opening balance) did. */
 type SourceDebtResult = {
   /** `none`: the same values were set again; only the payment day may have changed. */
@@ -886,6 +896,7 @@ export type {
   DebtorQuery,
   DebtorRow,
   OpenDebt,
+  OpeningBalance,
   OpeningBalanceInput,
   PartyLedgerEvent,
   SetDueInput,

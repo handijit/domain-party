@@ -91,7 +91,8 @@ const mergeNoteOf = (
  * Takes a merge of two cards back from what the journal says it wrote, newest first: every row that
  * moved, the host's own too, goes back to the card and the account it came from, and what was
  * removed because it repeated comes back. The ledger is only added to: the one movement written in
- * place of two is reversed and the two are written again. Then both accounts are matched anew.
+ * place of two parts of one record is reversed and the two are written again; a devir only goes back
+ * to its account. Then both accounts are matched anew, with any exchange difference dated today.
  */
 const createContactUnmerge = (
   ctx: StoreContext,
@@ -369,7 +370,7 @@ const createContactUnmerge = (
           "SELECT * FROM party_allocation WHERE id = ? AND reversal_of IS NULL AND reversed_by IS NULL",
           rowId
         );
-        if (row !== undefined) ledger.unallocate(row.id as never);
+        if (row !== undefined) core.unallocate(row.id as never, ctx.today());
       }
       for (const { rowId } of of("party_movement", "insert")) {
         const movement = movementOf(chainOf(rowId, later).at(-1) as string);
@@ -412,7 +413,7 @@ const createContactUnmerge = (
              AND al.reversal_of IS NULL AND al.reversed_by IS NULL`,
         JSON.stringify(touched)
       ))
-        ledger.unallocate(id as never);
+        core.unallocate(id as never, ctx.today());
       if (touched.length > 0) ledger.rebuildBalances(touched);
 
       const dues = new Map(
@@ -432,7 +433,8 @@ const createContactUnmerge = (
         if (!isDifference(was))
           again.push([was.id, writeAgain(was, dues.get(was.id))]);
       }
-      for (const account of touched) core.settleAccount(account);
+      for (const account of touched)
+        core.settleAccount(account, undefined, ctx.today());
       writeDerived(() => ctx.onContactUnmerge(mergeId, keepId));
       journal.event({
         type: UNMERGED,

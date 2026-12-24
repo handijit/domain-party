@@ -55,6 +55,7 @@ import type {
   DebtorQuery,
   DebtorRow,
   OpenDebt,
+  OpeningBalance,
   OpeningBalanceInput,
   SetDueInput,
   SourceDebtInput,
@@ -469,7 +470,15 @@ type LedgerApi = LedgerService & {
   removeSourceDebt: (key: SourceDebtKey) => SourceDebtResult;
   /** The source's live movement on this account, or null. */
   findSourceDebt: (key: SourceDebtKey) => Movement | null;
-  /** The account's one opening balance (devir, `Devir` on the statement), set as a source's debt. */
+  /**
+   * The account's opening balance (devir), or null: after a merge the sum of both cards' devirs,
+   * each still the row it was written as.
+   */
+  openingBalance: (accountId: AccountId) => OpeningBalance | null;
+  /**
+   * Sets the account's opening balance (devir, `Devir` on the statement) as a source's debt. The
+   * same total changes nothing; another one replaces every devir with one row.
+   */
   setOpeningBalance: (input: OpeningBalanceInput) => SourceDebtResult;
   /** Sets or clears the payment day (vade) of an open debt; answers it judged on today. */
   setDue: (input: SetDueInput) => OpenDebt;

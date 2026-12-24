@@ -70,6 +70,7 @@ import { currencyLabelOf, minorUnitOf } from "@handijitcom/tr-codes";
 import { baseAmountOf, baseShareOf, isBaseOf } from "./base-amount";
 import { invalid } from "./account-store";
 import { createDebtLedger } from "./debt-ledger";
+import type { DebtLedger } from "./debt-ledger";
 import type { StoreContext } from "./context";
 import type { Readers } from "./readers";
 import {
@@ -181,7 +182,9 @@ type LedgerStore = {
   core: {
     insert: (movement: Prepared, origin: MovementOrigin) => Movement;
     reverseMovement: (original: Movement, options: ReverseOptions) => Movement;
-    settleAccount: (accountId: string) => Allocation[];
+    settleAccount: DebtLedger["settleAccount"];
+    /** Takes a match back; its exchange difference goes on `differenceOn` (default its own day). */
+    unallocate: (allocationId: AllocationId, differenceOn?: string) => void;
   };
 };
 
@@ -469,7 +472,9 @@ const createLedgerStore = (
   const allocate = (
     debitId: MovementId,
     creditId: MovementId,
-    amount?: Kurus
+    amount?: Kurus,
+    /** The day of the exchange difference; default the later movement's. */
+    differenceOn?: string
   ): Allocation =>
     ctx.transaction(() => {
       const debit = requireMovement(debitId);
@@ -520,8 +525,8 @@ const createLedgerStore = (
         insert(
           {
             account: requireAccount(debit.accountId),
-            date,
-            dueDate: date,
+            date: differenceOn ?? date,
+            dueDate: differenceOn ?? date,
             kind: "fx_difference",
             side: difference > 0 ? "debit" : "credit",
             amount: asKurus(0),
@@ -575,7 +580,10 @@ const createLedgerStore = (
     return reversal;
   };
 
-  const unallocateRow = (row: AllocationRow): Allocation => {
+  const unallocateRow = (
+    row: AllocationRow,
+    differenceOn?: string
+  ): Allocation => {
     const reversalId = newId<"party.allocation">();
     stores.allocation.insert({
       id: reversalId,
@@ -595,7 +603,11 @@ const createLedgerStore = (
     moveOpen(requireMovement(row.credit_id), row.amount);
     dropStats(row.account_id);
     const difference = findBySource(PARTY_RECORD_TYPES.fxDifference, row.id);
-    if (difference !== null) reverseMovement(difference, {});
+    if (difference !== null)
+      reverseMovement(
+        difference,
+        differenceOn === undefined ? {} : { date: differenceOn }
+      );
     return toAllocation(
       get<AllocationRow>(
         "SELECT * FROM party_allocation WHERE id = ?",
@@ -604,14 +616,17 @@ const createLedgerStore = (
     );
   };
 
-  const unallocate = (allocationId: AllocationId): Allocation =>
+  const unallocate = (
+    allocationId: AllocationId,
+    differenceOn?: string
+  ): Allocation =>
     ctx.transaction(() => {
       const row = get<AllocationRow>(
         `SELECT * FROM party_allocation WHERE id = ? AND ${LIVE_ALLOCATION}`,
         allocationId
       );
       if (row === undefined) throw partyError(texts, "allocationNotFound");
-      return unallocateRow(row);
+      return unallocateRow(row, differenceOn);
     });
 
   const reverse = (
@@ -1791,11 +1806,12 @@ const createLedgerStore = (
     account: getAccount,
     movements,
     openItems,
-    allocate,
+    allocate: (debitId, creditId, amount) =>
+      allocate(debitId, creditId, amount),
     autoAllocate,
     previewAllocation,
     reallocate,
-    unallocate,
+    unallocate: (allocationId) => unallocate(allocationId),
     allocations,
     collect: (input) => cashMovement(input, "in"),
     pay: (input) => cashMovement(input, "out"),
@@ -1819,6 +1835,7 @@ const createLedgerStore = (
     receivables: debts.receivables,
     removeSourceDebt: debts.removeSourceDebt,
     findSourceDebt: debts.findSourceDebt,
+    openingBalance: debts.openingBalance,
     setOpeningBalance: debts.setOpeningBalance,
     setDue: debts.setDue,
     openDebts: debts.openDebts,
@@ -1829,7 +1846,12 @@ const createLedgerStore = (
   };
   return {
     ledger,
-    core: { insert, reverseMovement, settleAccount: debts.settleAccount },
+    core: {
+      insert,
+      reverseMovement,
+      settleAccount: debts.settleAccount,
+      unallocate,
+    },
   };
 };
 

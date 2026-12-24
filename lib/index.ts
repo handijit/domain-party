@@ -101,6 +101,7 @@ export type {
   OpenItem,
 } from "./shared/ledger/allocation";
 export { dueDaySql } from "./shared/ledger/due-day-sql";
+export { openingBalanceSql } from "./shared/ledger/opening-balance-sql";
 export { computeDueDate, isValidDueRule } from "./shared/ledger/due-date";
 export {
   MEMBER_ROLES,
@@ -257,6 +258,7 @@ export type {
   DebtorQuery,
   DebtorRow,
   OpenDebt,
+  OpeningBalance,
   OpeningBalanceInput,
   PartyLedgerEvent,
   SetDueInput,

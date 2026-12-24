@@ -420,11 +420,13 @@ CREATE INDEX party_movement_day_idx ON party_movement (date, side, kind, amount)
 
 /**
  * The seventh step (version 7, 1.20.0): the card being entered again is looked for by its e-mail
- * without reading every card.
+ * without reading every card, and an account's opening balances without reading its movements.
  */
 const PARTY_SCHEMA_STEP_7_SQL = `
 CREATE INDEX party_contact_email_idx ON party_contact (lower(email))
   WHERE email <> '' AND deleted_at IS NULL;
+CREATE INDEX party_movement_opening_idx ON party_movement (account_id, side, amount)
+  WHERE source_type = 'party.account' AND reversal_of IS NULL AND reversed_by IS NULL;
 `;
 
 /**
