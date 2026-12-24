@@ -650,7 +650,18 @@ const createLedgerStore = (
         const after = requireMovement(original.id);
         if (after.reversedBy !== null) return requireMovement(after.reversedBy);
       }
-      return reverseMovement(original, options);
+      const freed = new Set(
+        liveAllocationRows(original.id).map((row) =>
+          original.side === "debit" ? row.credit_id : row.debit_id
+        )
+      );
+      const reversal = reverseMovement(original, options);
+      if (options.settle !== false && freed.size > 0)
+        debts.settleAccount(original.accountId, {
+          side: opposite(original.side),
+          ids: freed,
+        });
+      return reversal;
     });
 
   const allocations = (movementId: MovementId): Allocation[] =>

@@ -386,3 +386,86 @@ describe("the sixth step", () => {
     expect(scans).toEqual([]);
   });
 });
+
+describe("a movement taken back", () => {
+  const pay = (
+    { store, first }: ReturnType<typeof world>,
+    source: number,
+    amount: number
+  ) =>
+    store.ledger.post({
+      accountId: first,
+      sourceType: "treasury.movement",
+      sourceId: sourceId(source),
+      date: "2026-11-04",
+      kind: "collection",
+      side: "credit",
+      amount: k(amount),
+    });
+  const openOf = ({ store, first }: ReturnType<typeof world>) =>
+    store.ledger
+      .openItems({ accountId: first })
+      .map(({ openAmount, side }) => [side, openAmount]);
+
+  test("leaves its debt to the account's other payment", () => {
+    const opened = world();
+    const { db, debt, first, store } = opened;
+    debt(first, 1, 10_000);
+    const a = pay(opened, 11, 10_000);
+    store.ledger.settle(first);
+    const b = pay(opened, 12, 5_000);
+    expect(openOf(opened)).toEqual([["credit", 5_000]]);
+
+    store.ledger.reverse(a.id);
+    // 100 owed, 50 paid: 50 is open, not 100 beside an advance of 50.
+    expect(openOf(opened)).toEqual([["debit", 5_000]]);
+    expect(store.ledger.get(b.id)?.openAmount).toBe(0);
+    expect(store.ledger.balance(first).balance).toBe(5_000);
+    // The host that settles by itself finds nothing left.
+    expect(store.ledger.settle(first)).toEqual([]);
+    checkOpenItems(db);
+  });
+
+  test("puts the payment of a debt taken back on the next debt", () => {
+    const opened = world();
+    const { db, debt, first, store } = opened;
+    const { movement } = debt(first, 1, 10_000);
+    pay(opened, 11, 10_000);
+    store.ledger.settle(first);
+    debt(first, 2, 8_000);
+    store.ledger.reverse(movement!.id);
+    expect(openOf(opened)).toEqual([["credit", 2_000]]);
+    checkOpenItems(db);
+  });
+
+  test("touches nothing it had not closed, and nothing at all when the host matches again", () => {
+    const opened = world();
+    const { db, debt, first, store } = opened;
+    pay(opened, 10, 3_000);
+    const kept = pay(opened, 11, 4_000);
+    store.ledger.reverse(kept.id);
+    const old = store.ledger.post({
+      accountId: first,
+      sourceType: WORK,
+      sourceId: sourceId(9),
+      date: "2026-11-01",
+      kind: "charge",
+      side: "debit",
+      amount: k(2_000),
+    });
+    const loose = pay(opened, 12, 1_000);
+    // Neither side was matched by the one taken back: both stay as the host left them.
+    store.ledger.reverse(loose.id);
+    expect(openOf(opened)).toEqual([
+      ["debit", 2_000],
+      ["credit", 3_000],
+    ]);
+    store.ledger.settle(first);
+    const paid = store.ledger.allocations(old.id)[0]!;
+    pay(opened, 13, 2_000);
+    store.ledger.reverse(paid.creditId, { settle: false });
+    expect(openOf(opened)).toContainEqual(["debit", 2_000]);
+    debt(first, 3, 0);
+    checkOpenItems(db);
+  });
+});

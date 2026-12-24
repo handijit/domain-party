@@ -437,6 +437,13 @@ type ReverseOptions = {
   reason?: string;
   /** Also take back the cash side of a `treasury.movement` through the cash bridge. Default false. */
   throughCash?: boolean;
+  /**
+   * What the reversal opens again is closed by what else the account has open, oldest first: a debt
+   * whose payment is taken back by another payment kept as an advance, a payment whose debt is taken
+   * back on the next debt. False only when the caller posts the movement again and matches it itself.
+   * Default true.
+   */
+  settle?: boolean;
 };
 /** What `ledger.postOpening` takes: a posting without a kind or a source. */
 type OpeningInput = Omit<PostingInput, "kind" | "sourceType" | "sourceId">;
@@ -565,7 +572,10 @@ type RebuildResult = {
 type LedgerService = {
   /** Posts a movement; a source already posted returns its movement (`CONFLICT` if it differs). */
   post: (input: PostingInput) => Movement;
-  /** Posts the opposite movement and takes back the original's allocations. */
+  /**
+   * Posts the opposite movement and takes back the original's allocations; what they had closed is
+   * settled again with what the account still has open (`ReverseOptions.settle`).
+   */
   reverse: (movementId: MovementId, options?: ReverseOptions) => Movement;
   /** Matches a debit with a credit of one account; default the most both still have open. */
   allocate: (

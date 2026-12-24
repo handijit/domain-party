@@ -236,6 +236,9 @@ party.ledger.accountSummary(accountId); // { balance, openItems, oldestOpenDate,
   again keeps its age). A lowered debt's freed payment closes the next oldest debt; what is left
   stays open as an advance and closes the next debt posted. `collect({ allocate: "oldest" })`
   settles the same way; `auto`, manual targets, `allocate` and `reallocate` work as before.
+- **Taking a movement back** (`reverse`): what it had closed is open again and is settled at once with
+  what else the account has open, so no host has to remember `settle`. A host that posts the movement
+  again and matches it itself passes `{ settle: false }`.
 - **Opening balance** (`setOpeningBalance`): one live devir per account (its source is the
   account, `party.account`), debit (önceki borcu) or credit, set again or removed at 0; `Devir` on
   the statement.

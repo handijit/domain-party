@@ -132,8 +132,14 @@ type DebtLedger = Pick<
   | "debtors"
   | "accountStatement"
 > & {
-  /** `settle` inside the caller's transaction, the account already read. */
-  settleAccount: (accountId: string) => Allocation[];
+  /**
+   * `settle` inside the caller's transaction, the account already read; with `only`, no more than
+   * those movements of one side are closed.
+   */
+  settleAccount: (
+    accountId: string,
+    only?: { side: MovementSide; ids: ReadonlySet<string> }
+  ) => Allocation[];
 };
 
 /** A source's debt as the upsert takes it. */
@@ -217,12 +223,18 @@ const createDebtLedger = (
    * Matches the account's open credits, oldest first, with its open debits, oldest first (by
    * date, then age): a payment closes the oldest debt, an advance the debt posted after it.
    */
-  const settleAccount = (accountId: string): Allocation[] => {
+  const settleAccount: DebtLedger["settleAccount"] = (accountId, only) => {
+    const openOf = (side: MovementSide): Movement[] => {
+      const open = openByAge(accountId, side);
+      return only?.side === side
+        ? open.filter(({ id }) => only.ids.has(id))
+        : open;
+    };
     // Without an open credit there is nothing to close: a debt posted to an account of thousands of
     // open ones does not read them all.
-    const credits = openByAge(accountId, "credit");
+    const credits = openOf("credit");
     if (credits.length === 0) return [];
-    const debits = openByAge(accountId, "debit");
+    const debits = openOf("debit");
     const left = debits.map((debit) => debit.openAmount as number);
     const made: Allocation[] = [];
     let index = 0;

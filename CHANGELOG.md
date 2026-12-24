@@ -6,6 +6,20 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.19.0] - 2026-12-24
+
+### Added
+
+- `reverse(id, { settle: false })`: for a caller that posts the movement again and matches it itself.
+
+### Fixed
+
+- A payment taken back left its debt wholly open beside another payment the account still had: 100 owed, 100 and 50
+  paid, the 100 taken back, showed 100 open instead of 50 until the next movement. `ledger.reverse` now closes what it
+  opened again with what else the account has open, oldest first, in the same transaction; the payment of a debt taken
+  back goes on to the next debt the same way. What the reversed movement had not closed is not touched, and a host
+  that calls `settle` after it finds nothing left. No migration.
+
 ## [1.18.0] - 2026-12-24
 
 ### Added
