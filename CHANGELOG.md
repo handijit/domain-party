@@ -6,6 +6,14 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.16.0] - 2026-12-24
+
+### Added
+
+- The customer's statement (`accountStatementTemplate`) names itself "Hesap dökümü" beside the letterhead when
+  the program's data has no `document.title`; a title the program gives stands in its place. The name comes
+  with `accountStatementData` (`named`). A statement printed and kept before prints as it did.
+
 ## [1.15.0] - 2026-12-24
 
 ### Added

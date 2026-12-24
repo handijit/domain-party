@@ -404,6 +404,31 @@ describe("the statement's printout and file", () => {
       expect(html).toContain(words);
   });
 
+  test("the page names itself unless the program's data does", () => {
+    const { named, ...data } = accountStatementData({
+      statement: buildCustomerStatement(statementOf([row({})])),
+      ...input,
+    });
+    const titlesOf = (given: object): string[] =>
+      [
+        ...renderDocument(
+          accountStatementTemplate().source,
+          { company: { name: "Yıldız Ltd." }, ...given },
+          { title: "Döküm", stylesheet: "" }
+        ).html.matchAll(/hd-letterhead__title">([^<]*)</gu),
+      ].map(([, title]) => title as string);
+    expect(titlesOf({ named, ...data })).toEqual(["Hesap dökümü"]);
+    // An engine that has a place for the name but leaves it empty is named too.
+    expect(titlesOf({ document: { title: "" }, named, ...data })).toEqual([
+      "Hesap dökümü",
+    ]);
+    expect(
+      titlesOf({ document: { title: "Cari ekstre" }, named, ...data })
+    ).toEqual(["Cari ekstre"]);
+    // Data kept by an earlier version prints as it did: without a name.
+    expect(titlesOf(data)).toEqual([]);
+  });
+
   test("the period in words, an open end up to today", () => {
     const period = (from: string | null, to: string | null) =>
       accountStatementData({

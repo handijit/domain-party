@@ -204,7 +204,8 @@ describe("the work order engine's customer account", () => {
           today: TODAY,
         });
         const wasData = old.statementData(accountId, customer, range);
-        const { closingCredit, ...said } = data;
+        const { closingCredit, named, ...said } = data;
+        expect(named).toEqual([{ title: "Hesap dökümü" }]);
         expect(said).toEqual({ ...wasData, currency: "TRY" });
         // A balance in the customer's favour is called theirs; the engine's page said it as a debt.
         if (closingCredit === null)

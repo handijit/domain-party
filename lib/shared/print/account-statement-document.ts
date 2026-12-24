@@ -28,6 +28,8 @@ type AccountStatementDocumentInput = {
 };
 /** The data the customer's statement template (`accountStatementTemplate`) reads. */
 type AccountStatementDocumentData = {
+  /** The document's own name beside the letterhead, when the program's data has no `document.title`. */
+  named: { title: string }[];
   customer: { name: string; phone: string | null };
   currency: string;
   /** "Başlangıçtan bugüne" or "01.11.2026 – 12.11.2026". */
@@ -43,7 +45,7 @@ type AccountStatementDocumentData = {
 
 /**
  * The customer's statement as the data its template reads; the program adds its own `company`
- * for the letterhead.
+ * for the letterhead. A `document` of its own names the paper instead of "Hesap dökümü".
  */
 const accountStatementData = ({
   statement,
@@ -55,6 +57,7 @@ const accountStatementData = ({
   const words = (balance: Kurus): string =>
     balanceInWords(balance, currency, texts);
   return {
+    named: [{ title: texts.accountStatement.title }],
     customer,
     currency,
     period:
@@ -74,6 +77,13 @@ const accountStatementData = ({
         : null,
   };
 };
+
+/**
+ * The letterhead with the program's own `document.title`, else with the name the data carries: the
+ * loop's `document` is what the letterhead reads. Data of neither prints no name, as it did.
+ */
+const NAMED_LETTERHEAD =
+  "{{#if document.title}}{{> letterhead}}{{else}}{{#each named as document}}{{> letterhead}}{{else}}{{> letterhead}}{{/each}}{{/if}}";
 
 /** What `accountStatementTemplate` takes. */
 type AccountStatementTemplateOptions = {
@@ -107,8 +117,7 @@ const accountStatementTemplate = ({
     name: words.title,
     kind: "report",
     paper: "A4",
-    source: `{{> letterhead}}
-<div class="hd-section">01 · ${text(toUpperTr(party))}</div>
+    source: `${NAMED_LETTERHEAD}<div class="hd-section">01 · ${text(toUpperTr(party))}</div>
 <div class="hd-boxes">
 ${field(party, "{{customer.name}}", " hd-field--2")}
 ${field(columns.phone, '{{customer.phone | phone | default:"–"}}')}
