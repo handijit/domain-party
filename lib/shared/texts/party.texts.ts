@@ -532,7 +532,6 @@ const PARTY_TEXTS = {
       "Kim ne kadar borçlu, ne kadarı hangi süredir gecikmiş; toplamlarıyla.",
     keywords: "alacak veresiye gecikme vade cari yaşlandırma",
     search: "Ad, telefon ya da vergi no",
-    asOf: "Gecikme günü",
     overdueOnly: "Yalnız vadesi geçenler",
     notDue: "Vadesi gelmemiş",
     late: "{from}–{to} gün gecikmiş",

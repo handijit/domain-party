@@ -392,7 +392,7 @@ const createContactStore = (
     ] as const) {
       if (value === "") continue;
       const owner = get<{ name: string }>(
-        `SELECT name FROM party_contact WHERE ${column} = ? AND id IS NOT ? AND deleted_at IS NULL LIMIT 1`,
+        `SELECT name FROM party_contact WHERE ${column} = ? AND ${column} <> '' AND id IS NOT ? AND deleted_at IS NULL LIMIT 1`,
         value,
         selfId
       );

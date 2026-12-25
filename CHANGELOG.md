@@ -6,6 +6,31 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.23.0] - 2026-12-25
+
+### Added
+
+- `countsFrom` of `ledger.post`: the day a debt counts from when it is written again on a later day in place of one
+  taken back. Not after `date`.
+- `reversedOn` of `ledger.setOpeningBalance`: the day a corrected or removed "Önceki borç" is written on, as
+  `setSourceDebt` takes it.
+- `today` of `debtorsReport`: the program's own clock. Default today in Turkey.
+
+### Changed
+
+- `debtorsReport` always says how things stand today: its "Gecikme günü" filter (`as_of`) is gone, and the text
+  `debtorsReport.asOf` with it. What was open on a past day is `openItemsOnSql(day)`.
+- `contactRecordService`: an "Önceki borcu" or "Önceki borcumuz" corrected or emptied on a later day keeps its own day,
+  and the difference is written on the day of the correction. One corrected on its own day leaves no trace.
+- A movement taken back on a later day (`reverse(id, { date })`) stays on the customer's statement on its own day, and
+  its reversal shows on that later day; before, the statement hid both and a closed month changed. Without a day, or on
+  the movement's own day, neither shows, as before.
+
+### Fixed
+
+- `ledger.openingBalance` answers the devir's first day after a correction on a later one.
+- Saving a contact finds a used person number, card number or QR code by its index instead of reading every contact.
+
 ## [1.22.0] - 2026-12-25
 
 ### Added

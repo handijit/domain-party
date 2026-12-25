@@ -1,6 +1,6 @@
 import { defineReport } from "@handijitcom/report";
 import { runReport } from "@handijitcom/report/sqlite";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import type { AccountId, DebtorsReportOptions } from "../../lib/index";
 import { debtorsReport } from "../../lib/index";
@@ -55,8 +55,10 @@ const world = () => {
   ) =>
     runReport(
       data.db,
-      defineReport(debtorsReport({ id: "billing.debtors", ...options })),
-      { filters: { as_of: TODAY, ...filters } as never }
+      defineReport(
+        debtorsReport({ id: "billing.debtors", today: () => TODAY, ...options })
+      ),
+      { filters: filters as never }
     );
   return { store, account, debt, ece, can, run };
 };
@@ -109,7 +111,9 @@ describe("the debtors report", () => {
       run(...args).rows.map(({ values }) => values["name"]);
     expect(names({}, { search: "yıl" })).toEqual(["Ece Yılmaz"]);
     expect(names({}, { overdue_only: true })).toEqual(["Ece Yılmaz"]);
-    expect(names({}, { overdue_only: true, as_of: "2026-07-01" })).toEqual([]);
+    expect(
+      names({ today: () => "2026-07-01" }, { overdue_only: true })
+    ).toEqual([]);
     expect(names({ dueBy: "terms" }, { overdue_only: true })).toEqual([
       "Ece Yılmaz",
       "Can Demir",
@@ -183,4 +187,26 @@ describe("the debtors report", () => {
       RangeError
     );
   });
+});
+
+test("says how things stand today in Turkey, and asks for no day", () => {
+  vi.useFakeTimers({
+    now: new Date("2026-12-31T21:30:00.000Z"),
+    toFake: ["Date"],
+  });
+  try {
+    const definition = debtorsReport({ id: "debtors" });
+    expect(definition.filters?.map(({ key }) => key)).toEqual([
+      "search",
+      "overdue_only",
+    ]);
+    // Half past midnight there: already the new year.
+    const { source } = definition;
+    expect(typeof source === "function" && source({}).params).toEqual([
+      "2027-01-01",
+      "2027-01-01",
+    ]);
+  } finally {
+    vi.useRealTimers();
+  }
 });

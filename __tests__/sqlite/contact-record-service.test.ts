@@ -19,7 +19,7 @@ import {
 import { describe, expect, test } from "vitest";
 
 import type { AccountId, ContactId } from "../../lib/index";
-import { contactFields, contactFilters } from "../../lib/index";
+import { contactFields, contactFilters, openItemsOnSql } from "../../lib/index";
 import type { ContactRecordServiceOptions } from "../../lib/sqlite";
 import {
   contactPersonRecordService,
@@ -291,6 +291,142 @@ describe("a record that is an account", () => {
     expect(
       refusal(() => change(id, { opening_balance: 100, opening_payable: 100 }))
     ).toMatchObject({ code: "INVALID", fields: ["opening_payable"] });
+  });
+
+  describe("a devir corrected on a later day", () => {
+    const on = (options: Partial<ContactRecordServiceOptions> = {}) => {
+      let today = "2026-12-01";
+      const w = open({ today: () => today, ...options });
+      const go = (day: string): void => {
+        today = day;
+        w.setNow(`${day}T07:00:00.000Z`);
+      };
+      go(today);
+      const owed = (day: string) =>
+        w.db
+          .prepare(
+            `SELECT side, date, due_date, open_amount FROM ${openItemsOnSql("?")}`
+          )
+          .all(day)
+          .map((item) => [
+            item["side"],
+            item["date"],
+            item["due_date"],
+            item["open_amount"],
+          ]);
+      const rows = (id: string) =>
+        w.store.ledger
+          .accountStatement({ accountId: id as AccountId })
+          .rows.map(({ date, debit, credit }) => [date, debit - credit]);
+      const payOn = (id: string, dueOn: string): void => {
+        const [debt] = w.store.ledger.openDebts({ accountId: id as AccountId });
+        w.store.ledger.setDue({
+          movementId: debt?.movement.id as never,
+          dueOn,
+        });
+      };
+      return { ...w, go, owed, rows, payOn };
+    };
+
+    test("keeps its own day; the difference is the day's of the correction", () => {
+      const w = on();
+      const id = w.add({ name: "Ada", opening_balance: 100_000 });
+      const [first] = w.owed("2026-12-01") as [unknown[]];
+      w.payOn(id, "2026-12-20");
+      w.go("2026-12-10");
+      w.change(id, { opening_balance: 80_000 });
+      expect(w.owed("2026-12-09")).toEqual([first]);
+      expect(w.owed("2026-12-10")).toEqual([[...first.slice(0, 3), 80_000]]);
+      expect(w.rows(id)).toEqual([
+        ["2026-12-01", 100_000],
+        ["2026-12-10", -20_000],
+      ]);
+      expect(
+        w.store.ledger.openDebts({ accountId: id as AccountId })
+      ).toMatchObject([{ dueOn: "2026-12-20" }]);
+      expect(w.store.ledger.openingBalance(id as AccountId)).toMatchObject({
+        amount: 80_000,
+        date: "2026-12-01",
+      });
+      // Corrected again: the same day leaves one row, a later one its own; the age stays.
+      w.change(id, { opening_balance: 70_000 });
+      w.go("2026-12-15");
+      w.change(id, { opening_balance: 75_000 });
+      expect(w.rows(id)).toEqual([
+        ["2026-12-01", 100_000],
+        ["2026-12-10", -30_000],
+        ["2026-12-15", 5_000],
+      ]);
+      expect(w.owed("2026-12-15")).toEqual([[...first.slice(0, 3), 75_000]]);
+      w.go("2026-12-20");
+      w.change(id, { opening_balance: 0 });
+      expect(w.owed("2026-12-19")).toEqual([[...first.slice(0, 3), 75_000]]);
+      expect(w.owed("2026-12-20")).toEqual([]);
+      expect(w.store.ledger.rebuildBalances().fixed).toBe(0);
+    });
+
+    test("on its own day it leaves no trace", () => {
+      const w = on();
+      const id = w.add({ name: "Ada", opening_balance: 100_000 });
+      w.change(id, { opening_balance: 80_000 });
+      expect(w.rows(id)).toEqual([["2026-12-01", 80_000]]);
+    });
+
+    test("to the other side, of the same amount too", () => {
+      const w = on();
+      const id = w.add({ name: "Ada", opening_balance: 100_000 });
+      w.payOn(id, "2026-12-20");
+      const before = w.owed("2026-12-09");
+      w.go("2026-12-10");
+      w.change(id, { opening_balance: 0, opening_payable: 100_000 });
+      expect(w.owed("2026-12-09")).toEqual(before);
+      expect(w.owed("2026-12-10")).toMatchObject([
+        ["credit", "2026-12-01", expect.any(String), 100_000],
+      ]);
+      expect(w.rows(id)).toEqual([
+        ["2026-12-01", 100_000],
+        ["2026-12-10", -200_000],
+      ]);
+      // What we owe has no payment day.
+      expect(
+        w.db
+          .prepare(
+            `SELECT 1 FROM party_item_due d JOIN party_movement m ON m.id = d.movement_id
+             WHERE d.deleted_at IS NULL AND m.side = 'credit'`
+          )
+          .all()
+      ).toEqual([]);
+      w.go("2026-12-12");
+      w.change(id, { opening_balance: 50_000, opening_payable: 0 });
+      expect(w.rows(id).at(-1)).toEqual(["2026-12-12", 150_000]);
+      expect(w.row(id)["balance"]).toBe(50_000);
+    });
+
+    test("of a foreign account keeps its rate, and the lira of the days before", () => {
+      const w = on({
+        currencies: ["TRY", "USD"],
+        rateOf: (_, day) => (day === "2026-12-01" ? r(40_000_000) : null),
+      });
+      const id = w.add({
+        name: "Ece",
+        currency: "USD",
+        opening_balance: 10_000,
+      }) as AccountId;
+      const at = (asOf: string) => w.store.ledger.balance(id, { asOf });
+      const before = at("2026-12-09");
+      expect(before).toMatchObject({ balance: 10_000, balanceBase: 400_000 });
+      w.go("2026-12-10");
+      w.change(id, { opening_balance: 8_000 });
+      expect(at("2026-12-09")).toEqual(before);
+      expect(at("2026-12-10")).toMatchObject({
+        balance: 8_000,
+        balanceBase: 320_000,
+      });
+      expect(w.store.ledger.openingBalance(id)).toMatchObject({
+        rate: 40_000_000,
+        rateDate: "2026-12-01",
+      });
+    });
   });
 
   test("a refusal names the record's own fields and writes nothing", () => {

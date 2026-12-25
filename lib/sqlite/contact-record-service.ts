@@ -950,6 +950,8 @@ const contactRecordService = (
       amount: (debit + credit) as Kurus,
       side,
       description: texts.fields.openingDescription,
+      // The days before a correction keep the devir that stood on them.
+      reversedOn: today(),
       ...(rate === null
         ? {}
         : { rate, rateDate: posted === null ? date : posted.rateDate }),

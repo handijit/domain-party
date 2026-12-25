@@ -24,6 +24,11 @@ type PostingInput = {
   accountId: AccountId;
   /** `YYYY-MM-DD`. */
   date: string;
+  /**
+   * The day the debt counts from (its age), when it is written again on a later day in place of one
+   * taken back (`reverse(id, { date })`). Not after `date`; default `date`.
+   */
+  countsFrom?: string;
   /** `YYYY-MM-DD`; left out: from the account's due rule; null: the movement's date. */
   dueDate?: string | null;
   /** One of the store's movement kinds (`invoice`, `collection`, … and the host's own). */
@@ -436,7 +441,10 @@ type CashBridge = {
 };
 /** What `reverse` takes. */
 type ReverseOptions = {
-  /** The reversal's date; default the original's. */
+  /**
+   * The reversal's date; default the original's: the movement never was. On a later day the movement
+   * stands until then, on the statement too, which shows both rows on their days.
+   */
   date?: string;
   /** The reason, the reversal's description; default the original's description. */
   reason?: string;
@@ -658,6 +666,8 @@ type OpeningBalanceInput = {
   description?: string;
   /** The payment day of an opening debt, as `SourceDebtInput.dueOn`. */
   dueOn?: string | null;
+  /** The day a correction (or the removal) is written on, as `SourceDebtInput.reversedOn`. */
+  reversedOn?: string;
   rate?: Rate6;
   rateDate?: string | null;
 };
@@ -666,7 +676,7 @@ type OpeningBalance = {
   amount: Kurus;
   /** `debit`: owed to us (önceki borcu); `credit`: owed by us. */
   side: MovementSide;
-  /** The account's own devir's day and rate. */
+  /** The account's own devir's day (the first one's, corrected since or not) and rate. */
   date: string;
   rate: Rate6;
   rateDate: string | null;

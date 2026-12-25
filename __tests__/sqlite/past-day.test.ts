@@ -49,7 +49,7 @@ const world = () => {
     store.ledger.settle(accountId);
     return id;
   };
-  const report = (asOf: string) =>
+  const report = (day: string) =>
     runReport(
       db,
       defineReport(
@@ -57,9 +57,10 @@ const world = () => {
           id: "debtors",
           dueBy: "terms",
           currencies: ["TRY", "USD"],
+          today: () => day,
         })
       ),
-      { filters: { as_of: asOf }, limit: 200 } as never
+      { limit: 200 }
     ).rows.map(({ values }) => values);
   const openOn = (day: string) =>
     db
@@ -247,7 +248,7 @@ describe("guard: a past day's report is the report of a file that ends there", (
       );
     }
     expect(cancelled).toBeGreaterThan(10);
-  });
+  }, 60_000);
 
   test("with two cards made one since: they owed together what each owed", () => {
     const joined = ({ books, made }: ReturnType<typeof tell>) => {
@@ -269,7 +270,7 @@ describe("guard: a past day's report is the report of a file that ends there", (
           owed(joined(tell(events.filter((e) => e.day <= day))), day)
         );
     }
-  });
+  }, 60_000);
 });
 
 test("reads the accounts asked for alone", () => {

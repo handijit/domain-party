@@ -195,6 +195,28 @@ describe("the person card", () => {
     expect(left).toMatchObject({ lifecycle: "left", status: "passive" });
   });
 
+  // Guard: the question left out the condition of the partial indexes and read every contact.
+  test("a used number is found by its index", () => {
+    const { store, db } = openStore();
+    const plans: string[] = [];
+    const prepare = db.prepare.bind(db);
+    db.prepare = (sql: string) => {
+      if (/^SELECT name FROM party_contact WHERE/.test(sql))
+        plans.push(
+          ...(
+            prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as { detail: string }[]
+          ).map(({ detail }) => detail)
+        );
+      return prepare(sql);
+    };
+    person(store, "Ece", { personNo: "U-17", cardNo: "K1", qrCode: "Q1" });
+    expect(plans).toEqual([
+      expect.stringContaining("party_contact_person_no_idx (person_no_key=?)"),
+      expect.stringContaining("party_contact_card_idx (card_no=?)"),
+      expect.stringContaining("party_contact_qr_idx (qr_code=?)"),
+    ]);
+  });
+
   test("person and card numbers and QR codes are unique among live cards", () => {
     const { store } = openStore();
     const ece = person(store, "Ece", {

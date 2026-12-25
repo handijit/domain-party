@@ -321,6 +321,11 @@ const createLedgerStore = (
       !isCalendarDate(input.dueDate)
     )
       issues.push({ field: "dueDate", message: errors.dateInvalid });
+    if (
+      input.countsFrom !== undefined &&
+      (!isCalendarDate(input.countsFrom) || input.countsFrom > input.date)
+    )
+      issues.push({ field: "countsFrom", message: errors.dateInvalid });
     if (!(Number.isSafeInteger(input.amount) && input.amount > 0))
       issues.push({ field: "amount", message: errors.amountInvalid });
     if (foreign && input.rate === undefined)
@@ -374,6 +379,8 @@ const createLedgerStore = (
       sourceId,
       reference: (input.reference ?? "").trim(),
       description: (input.description ?? "").trim(),
+      countsFrom:
+        input.countsFrom === input.date ? null : (input.countsFrom ?? null),
     };
   };
 
@@ -699,7 +706,14 @@ const createLedgerStore = (
           original.side === "debit" ? row.credit_id : row.debit_id
         )
       );
-      const reversal = reverseMovement(original, options);
+      // Taken back on a later day it stood until then: the statement keeps both.
+      const isLater =
+        options.date !== undefined && options.date > original.date;
+      const reversal = reverseMovement(
+        original,
+        options,
+        isLater ? (original.countsFrom ?? original.date) : null
+      );
       if (options.settle !== false && freed.size > 0)
         debts.settleAccount(original.accountId, {
           side: opposite(original.side),

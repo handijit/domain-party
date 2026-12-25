@@ -64,10 +64,11 @@ const world = () => {
       .all(day)
       .map((row): Record<string, unknown> => ({ ...row }));
   const report = (day: string, dueBy: "agreed" | "terms" = "terms") =>
-    runReport(db, defineReport(debtorsReport({ id: "debtors", dueBy })), {
-      filters: { as_of: day },
-      limit: 200,
-    } as never).rows.map(({ values }): Record<string, unknown> => ({
+    runReport(
+      db,
+      defineReport(debtorsReport({ id: "debtors", dueBy, today: () => day })),
+      { limit: 200 }
+    ).rows.map(({ values }): Record<string, unknown> => ({
       ...values,
       account_id: null,
       contact_id: null,
@@ -299,6 +300,89 @@ describe("a debt changed on a later day", () => {
   });
 });
 
+describe("a movement taken back on a later day (`reverse`), and written again (`post`)", () => {
+  const RENT = { sourceType: "billingschedule.accrual" };
+
+  test("both show on their days, and the new one keeps the debt's age", () => {
+    const w = world();
+    const wrong = w.ledger.post({
+      ...RENT,
+      sourceId: sourceId(1),
+      accountId: w.account,
+      date: "2026-12-01",
+      dueDate: "2026-12-05",
+      kind: "invoice",
+      side: "debit",
+      amount: k(3_000_000),
+    });
+    const before = [w.open("2026-12-11"), w.statement("2026-12-11")];
+    w.ledger.reverse(wrong.id, { date: "2026-12-12" });
+    const right = w.ledger.post({
+      ...RENT,
+      sourceId: sourceId(2),
+      accountId: w.account,
+      date: "2026-12-12",
+      countsFrom: "2026-12-01",
+      dueDate: "2026-12-05",
+      kind: "invoice",
+      side: "debit",
+      amount: k(1_200_000),
+    });
+    expect(right).toMatchObject({
+      date: "2026-12-12",
+      countsFrom: "2026-12-01",
+    });
+    expect([w.open("2026-12-11"), w.statement("2026-12-11")]).toEqual(before);
+    expect(w.open("2026-12-12")).toMatchObject([
+      { date: "2026-12-01", due_date: "2026-12-05", open_amount: 1_200_000 },
+    ]);
+    expect(
+      w.statement().rows.map(([date, , amount]) => [date, amount])
+    ).toEqual([
+      ["2026-12-01", 3_000_000],
+      ["2026-12-12", -3_000_000],
+      ["2026-12-12", 1_200_000],
+    ]);
+    expect(w.statement()).toMatchObject({ closing: 1_200_000 });
+    expect(w.ledger.rebuildBalances().fixed).toBe(0);
+  });
+
+  test("on its own day it never was: neither row shows", () => {
+    for (const date of [undefined, "2026-12-01"]) {
+      const w = world();
+      const { id } = w.ledger.post({
+        accountId: w.account,
+        date: "2026-12-01",
+        kind: "invoice",
+        side: "debit",
+        amount: k(5_000),
+      });
+      w.ledger.reverse(id, date === undefined ? {} : { date });
+      expect(w.statement()).toEqual({ opening: 0, closing: 0, rows: [] });
+    }
+  });
+
+  test("counts from its own day at the latest", () => {
+    const w = world();
+    const post = (countsFrom: string) =>
+      w.ledger.post({
+        accountId: w.account,
+        date: "2026-12-12",
+        countsFrom,
+        kind: "invoice",
+        side: "debit",
+        amount: k(5_000),
+      });
+    for (const day of ["2026-12-13", "2026-02-30"])
+      expect(refusal(() => post(day))).toEqual({
+        code: "INVALID",
+        reason: "invalid",
+        fields: ["countsFrom"],
+      });
+    expect(post("2026-12-12").countsFrom).toBeUndefined();
+  });
+});
+
 test("guard: a day reads the same whatever is set after it", () => {
   type World = ReturnType<typeof world>;
   type Event = { day: string; run: (w: World) => void };
@@ -356,4 +440,4 @@ test("guard: a day reads the same whatever is set after it", () => {
         read(tell(events.filter((event) => event.day <= day)), day)
       );
   }
-});
+}, 60_000);

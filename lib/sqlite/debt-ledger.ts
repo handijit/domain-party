@@ -615,6 +615,7 @@ const createDebtLedger = (
       // Another label is no change of what was owed: it is written as if it had always been so.
       const isOwedSame =
         current !== null &&
+        current.side === prepared.side &&
         current.amount === prepared.amount &&
         current.amountBase === prepared.amountBase &&
         startOf(current) === prepared.date;
@@ -650,14 +651,14 @@ const createDebtLedger = (
         spec.origin
       );
       // An opening credit has no payment day: the one its debt had goes with it.
-      if (carried?.isKept === true)
+      if (carried !== undefined && spec.side === "credit") {
+        if (!carried.isKept) stores.itemDue.remove(carried.id, carried.version);
+      } else if (carried?.isKept === true)
         stores.itemDue.insert({
           movement_id: inserted.id,
           account_id: inserted.accountId,
           due_on: carried.due_on,
         });
-      else if (carried !== undefined && spec.side === "credit")
-        stores.itemDue.remove(carried.id, carried.version);
       else if (carried !== undefined)
         stores.itemDue.update(carried.id, carried.version, {
           movement_id: inserted.id,
@@ -762,8 +763,8 @@ const createDebtLedger = (
       sourceId: accountId,
     });
     if (whole === null) return null;
-    const { amount, date, rate, rateDate, side } = whole;
-    return { amount, date, rate, rateDate, side };
+    const { amount, rate, rateDate, side } = whole;
+    return { amount, date: startOf(whole), rate, rateDate, side };
   };
 
   const setOpeningBalance = (input: OpeningBalanceInput): SourceDebtResult => {
@@ -788,7 +789,7 @@ const createDebtLedger = (
       dueOn: input.dueOn,
       rate: input.rate,
       rateDate: input.rateDate,
-      reversedOn: undefined,
+      reversedOn: input.reversedOn,
     });
   };
 

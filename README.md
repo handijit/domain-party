@@ -37,7 +37,7 @@ mappings and React screens on
   context; no Node import of its own), `/react` (list, card, editor, ledger table, statement) and
   `/testing` (an in-memory cash bridge, the merge audit).
 - **No network**: a taxpayer lookup or an exchange rate comes from the host and is recorded here.
-- **Tested**: 351 tests, 100 % statements, branches, functions and lines, on real in-memory
+- **Tested**: 462 tests, 100 % statements, branches, functions and lines, on real in-memory
   SQLite; every screen scanned by axe in both themes; the packed tarball installed and run as ES
   module and CommonJS.
 
@@ -197,10 +197,11 @@ its ledger. It keeps no stock, prices or documents of its own; those packages na
   derived and rebuild (`rebuildBalances`, `rebuildPaymentStats`). An open item carries its
   movement's `side`, `date`, `due_date` and `kind`: a report of open or late debts reads
   `party_open_item o` alone, its day from `dueDaySql(dueBy, "o")`, without joining the movements.
-- **A past day**: what was open at the end of a day is `openItemsOnSql(day)`, a table with the same columns; a report
-  whose day the user picks reads it in place of `party_open_item`, never the stored rows with a day filter. `balance`,
+- **A past day**: what was open at the end of a day is `openItemsOnSql(day)`, a table with the same columns; what
+  asks about a day reads it in place of `party_open_item`, never the stored rows with a day filter. `balance`,
   `aging` and `debtorsReport` read it. A record cancelled with a day (`reverse(id, { date })`) and its matches stand
-  until that day; without one it never was. What is dated after the day is not in it.
+  until that day, and the statement shows both rows on their days; without one it never was. A debt written again in
+  its place keeps its age with `countsFrom` (`post`). What is dated after the day is not in it.
 
 ## Customer account (cari)
 
@@ -258,7 +259,7 @@ party.ledger.accountSummary(accountId); // { balance, openItems, oldestOpenDate,
   the statement. After a merge the card that came over keeps its own row beside it, on its own day:
   `openingBalance(accountId)` and the SQL `openingBalanceSql("a.id", "debit")` answer their sum (a host's
   list reads these, never a row by its source). Setting the same total changes nothing; another one
-  puts one row in their place.
+  puts one row in their place; `reversedOn` writes the correction on a day of its own, as `setSourceDebt` does.
 - **Payment day** (vade, `setDue`, `party_item_due`): on an open debit, not before its date;
   null clears it; `version` locks it (`dueVersion`). It follows the debt when the debt is set
   again. A debt without one is never overdue. `openDebts({ accountId, today })` lists the open
@@ -341,7 +342,8 @@ serviceRecordOps(CUSTOMER, customers, { track, transaction, batches });
   accounts up, one set of amount fields per currency (`balance`, `balance_usd`, `balance_has_g`;
   `contactMoneyField`).
 - **Önceki borcu** (`opening_balance`) and **Önceki borcumuz** (`opening_payable`) are the two sides
-  of the account's devirs together; the first day is kept when it is corrected.
+  of the account's devirs together; the first day is kept when it is corrected,
+  and the difference is written on the day of the correction.
 - **Columns**: `balance`, `overdue`, `last_movement`, `is_debtor`, `is_overdue`, `is_over_limit`.
   Filters: `kind`, `status`, `lifecycle`, `source`, `parent`, `group`, `role`, `tag`, `currency`,
   `debtor`, `overdue`, `over-limit`, `last-movement` and the extension's. Sorts: `name`, `code`,
@@ -390,8 +392,9 @@ accountLine({ closing: balance, currency }, { document, paidNow }); // a sale pa
 deposit come from the host: this package imports neither the documents nor the treasury.
 `statementTemplate` stays the balance confirmation (mutabakat) with due dates and rates.
 
-`debtorsReport({ id, currencies, dueBy, limits })` is Borçlular ve yaşlandırma for
-`@handijitcom/report`.
+`debtorsReport({ id, currencies, dueBy, limits, today })` is Borçlular ve yaşlandırma for
+`@handijitcom/report`: how things stand today, no day is asked for. `today` is the program's own
+clock (default today in Turkey).
 
 ## Merging accounts
 

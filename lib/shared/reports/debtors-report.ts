@@ -1,4 +1,4 @@
-import { fillText } from "@handijitcom/app-kit";
+import { fillText, todayIso } from "@handijitcom/app-kit";
 import type {
   ReportColumn,
   ReportDefinition,
@@ -28,6 +28,8 @@ type DebtorsReportOptions = {
   dueBy?: DueBasis;
   /** The upper day limits of the aging columns. Default 30, 60, 90. */
   limits?: readonly number[];
+  /** The company's day, read each time the report is: the program's own clock. Default today in Turkey. */
+  today?: () => string;
   texts?: PartyTexts;
 };
 
@@ -41,10 +43,9 @@ const phoneSql = (column: string): string =>
 
 /**
  * Borçlular ve yaşlandırma for `@handijitcom/report`: every account that owes, its balance split by
- * how long each open debt is past its day on the day asked about, the oldest debt, the earliest
- * payment day, and the payments not matched to a debt yet (the split less these is the balance).
- * The report opens on today, with the same rows as `ledger.debtors`; a past day shows what was
- * owed then (`openItemsOnSql`).
+ * how long each open debt is past its day today, the oldest debt, the earliest payment day, and the
+ * payments not matched to a debt yet (the split less these is the balance). It always says how
+ * things stand today, with the same rows as `ledger.debtors`: no day is asked for.
  */
 const debtorsReport = ({
   id,
@@ -54,6 +55,7 @@ const debtorsReport = ({
   currencies = ["TRY"],
   dueBy = "agreed",
   limits = DEFAULT_AGING_BUCKETS,
+  today = () => todayIso(),
   texts = PARTY_TEXTS,
 }: DebtorsReportOptions): ReportDefinition => {
   if (!isValidAgingBuckets(limits))
@@ -87,13 +89,6 @@ const debtorsReport = ({
   }));
   const filters: ReportFilter[] = [
     { key: "search", label: words.search, type: "search", column: "search" },
-    {
-      key: "as_of",
-      label: words.asOf,
-      type: "date",
-      default: "today",
-      required: true,
-    },
     { key: "overdue_only", label: words.overdueOnly, type: "boolean" },
     ...(isSingle
       ? []
@@ -110,8 +105,10 @@ const debtorsReport = ({
           },
         ]),
   ];
-  const source: ReportDefinition["source"] = (values) => ({
-    sql: `WITH open_debt AS (
+  const source: ReportDefinition["source"] = (values) => {
+    const day = today();
+    return {
+      sql: `WITH open_debt AS (
         SELECT o.account_id, o.open_amount, o.side, o.date, ${dueDaySql(dueBy, "o")} AS due,
           CAST(julianday(?) - julianday(${dueDaySql(dueBy, "o")}) AS INTEGER) AS late
         FROM ${openItemsOnSql("?")} o
@@ -148,8 +145,9 @@ const debtorsReport = ({
         .join(", ")})${
         values["overdue_only"] === true ? " AND aged.overdue_days > 0" : ""
       }`,
-    params: [values["as_of"] as string, values["as_of"] as string],
-  });
+      params: [day, day],
+    };
+  };
   return {
     id,
     title: words.title,
