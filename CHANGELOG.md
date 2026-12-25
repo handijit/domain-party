@@ -6,6 +6,17 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.23.1] - 2026-12-25
+
+### Fixed
+
+- `ledger.accountStatement` counted a correction twice when an account held two debts of one source corrected on the
+  same day, as after two cards with an "Önceki borç" are made one: the statement closed away from the balance. Debts of
+  one source corrected on a day are now one row with the whole difference, and none when they even out.
+- `openItemsOnSql` and what reads it for a past day (`aging`, the overdue part of `balance`): a debt deleted on its own
+  day still took off a payment what an ended match with it had closed, so the open items of the days between fell short
+  of the balance.
+
 ## [1.23.0] - 2026-12-25
 
 ### Added

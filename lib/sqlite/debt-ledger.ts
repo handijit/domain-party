@@ -96,35 +96,39 @@ const signed = ({ amount, side }: Movement): number =>
   side === "debit" ? amount : -amount;
 
 /**
- * A debt taken back on a day and set again on it is one row: the difference, on the movement that
- * took its place.
+ * What was taken back on a day and what took its place that day are one row: the difference. The
+ * debts of one source are netted together: cards made one may hold several on the same day.
  */
 const netByDay = (movements: readonly Movement[]): Movement[] => {
   const keyOf = (movement: Movement): string =>
     `${movement.date} ${movement.sourceType ?? ""} ${movement.sourceId ?? movement.id}`;
-  const taken = new Map<string, number>();
-  const replaced = new Set<string>();
-  for (const movement of movements)
-    if (movement.reversalOf !== null) {
-      const key = keyOf(movement);
-      taken.set(key, (taken.get(key) ?? 0) + signed(movement));
-    }
+  const taken = new Set(
+    movements.filter(({ reversalOf }) => reversalOf !== null).map(keyOf)
+  );
   if (taken.size === 0) return [...movements];
-  for (const movement of movements)
-    if (movement.reversalOf === null && taken.has(keyOf(movement)))
-      replaced.add(keyOf(movement));
+  /** The row that took the place of what was taken back, by its key. */
+  const inPlace = new Map<string, Movement>();
+  const net = new Map<string, number>();
+  for (const movement of movements) {
+    const key = keyOf(movement);
+    if (!taken.has(key)) continue;
+    net.set(key, (net.get(key) ?? 0) + signed(movement));
+    if (movement.reversalOf === null && !inPlace.has(key))
+      inPlace.set(key, movement);
+  }
   return movements.flatMap((movement) => {
     const key = keyOf(movement);
-    if (!replaced.has(key)) return [movement];
-    if (movement.reversalOf !== null) return [];
-    const net = signed(movement) + (taken.get(key) as number);
-    return net === 0
+    const row = inPlace.get(key);
+    // Nothing took its place: the reversal is the row.
+    if (row === undefined) return [movement];
+    const difference = net.get(key) as number;
+    return movement !== row || difference === 0
       ? []
       : [
           {
             ...movement,
-            side: net < 0 ? ("credit" as const) : ("debit" as const),
-            amount: Math.abs(net) as Kurus,
+            side: difference < 0 ? ("credit" as const) : ("debit" as const),
+            amount: Math.abs(difference) as Kurus,
           },
         ];
   });
