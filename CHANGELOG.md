@@ -6,6 +6,23 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.21.0] - 2026-12-25
+
+### Added
+
+- `openItemsOnSql(day, accounts?)`: the open items as they stood at the end of a day, as an SQL table with the columns of
+  `party_open_item`, for the debtors, the creditors or any report of open debts on a day the user picks.
+
+### Fixed
+
+- `debtorsReport` shows a past day as it was: a later payment, a later debt and a later cancelling are not in it. It had
+  shown today's debts, aged by the day asked for.
+- A payment or a debt cancelled with a day (`reverse(id, { date })`) stays matched until that day in `balance`, `aging`
+  and the debtors of an earlier one; before, the debt it had paid was shown open and the payment unmatched beside it.
+  What takes its place is matched from that day on, and the exchange difference of its match is taken back on it, so
+  that a closed month's lira balance stands. Without a day nothing changes, and matches undone by an earlier version
+  read as before.
+
 ## [1.20.0] - 2026-12-24
 
 ### Added

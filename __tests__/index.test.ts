@@ -82,6 +82,7 @@ const PURE_EXPORTS = [
   "movementKindLabel",
   "movementLabel",
   "normalizeCoordinates",
+  "openItemsOnSql",
   "openingBalanceSql",
   "overdueDaysOf",
   "parentKindLabel",

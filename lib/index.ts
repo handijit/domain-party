@@ -101,6 +101,7 @@ export type {
   OpenItem,
 } from "./shared/ledger/allocation";
 export { dueDaySql } from "./shared/ledger/due-day-sql";
+export { openItemsOnSql } from "./shared/ledger/open-items-on-sql";
 export { openingBalanceSql } from "./shared/ledger/opening-balance-sql";
 export { computeDueDate, isValidDueRule } from "./shared/ledger/due-date";
 export {

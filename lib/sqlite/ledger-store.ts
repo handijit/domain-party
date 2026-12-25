@@ -21,6 +21,7 @@ import {
   SETTLING_KINDS,
   UNDUE_KINDS,
   weightedAverageDays,
+  openItemsOnSql,
 } from "@handijitcom/domain-party";
 import type {
   Account,
@@ -467,6 +468,25 @@ const createLedgerStore = (
       take,
     });
 
+  /**
+   * The day a match is in force from: the later movement's, and never before a match it takes the
+   * place of had ended (a payment cancelled later had paid the debt until then).
+   */
+  const matchDayOf = (debit: Movement, credit: Movement): string =>
+    (
+      get<{ day: string }>(
+        `SELECT MAX(?, ?, COALESCE((SELECT MAX(e.date) FROM party_allocation al
+           JOIN party_allocation e ON e.id = al.reversed_by AND e.date > al.date
+           WHERE al.debit_id IN (?, ?) OR al.credit_id IN (?, ?)), '')) AS day`,
+        debit.date,
+        credit.date,
+        debit.id,
+        credit.id,
+        debit.id,
+        credit.id
+      ) as { day: string }
+    ).day;
+
   const allocate = (
     debitId: MovementId,
     creditId: MovementId,
@@ -498,7 +518,7 @@ const createLedgerStore = (
       const debitBase = shareOf(debit, take as Kurus);
       const creditBase = shareOf(credit, take as Kurus);
       const id = newId<"party.allocation">();
-      const date = debit.date > credit.date ? debit.date : credit.date;
+      const date = matchDayOf(debit, credit);
       stores.allocation.insert({
         id,
         account_id: debit.accountId,
@@ -552,7 +572,9 @@ const createLedgerStore = (
     original: Movement,
     options: ReverseOptions
   ): Movement => {
-    for (const row of liveAllocationRows(original.id)) unallocateRow(row);
+    // Cancelled on a day of its own, it was matched until that day.
+    for (const row of liveAllocationRows(original.id))
+      unallocateRow(row, options.date, options.date);
     const date = options.date ?? original.date;
     const reversal = insert(
       {
@@ -580,7 +602,9 @@ const createLedgerStore = (
 
   const unallocateRow = (
     row: AllocationRow,
-    differenceOn?: string
+    differenceOn?: string,
+    /** The day the match ends; default its own: it never was. */
+    endsOn: string = row.date
   ): Allocation => {
     const reversalId = newId<"party.allocation">();
     stores.allocation.insert({
@@ -589,7 +613,7 @@ const createLedgerStore = (
       debit_id: row.debit_id,
       credit_id: row.credit_id,
       amount: row.amount,
-      date: row.date,
+      date: endsOn > row.date ? endsOn : row.date,
       debit_base: row.debit_base,
       credit_base: row.credit_base,
       reversal_of: row.id,
@@ -604,7 +628,9 @@ const createLedgerStore = (
     if (difference !== null)
       reverseMovement(
         difference,
-        differenceOn === undefined ? {} : { date: differenceOn }
+        differenceOn === undefined || differenceOn < difference.date
+          ? {}
+          : { date: differenceOn }
       );
     return toAllocation(
       get<AllocationRow>(
@@ -930,27 +956,18 @@ const createLedgerStore = (
           params: [JSON.stringify(accountIds)],
         };
 
-  /**
-   * The open items (`o`): the stored ones now, or as they stood at the end of a past day, from the
-   * movements and the matches dated until then. A movement reversed after that day was still open.
-   */
+  /** The open items (`o`): the stored ones now, or as they stood at the end of a past day. */
   const openItemsOn = (
     day: string | null,
     accountIds: readonly string[] | null
   ): { sql: string; params: SqlValue[] } => {
     if (day === null) return { sql: "party_open_item", params: [] };
-    const scope = inAccounts("p.account_id", accountIds);
-    return {
-      sql: `(SELECT * FROM (SELECT p.id AS movement_id, p.account_id, p.currency, p.side, p.date,
-          p.due_date, p.kind,
-          p.amount - COALESCE((SELECT SUM(al.amount) FROM party_allocation al
-            WHERE (al.debit_id = p.id OR al.credit_id = p.id) AND al.date <= ?
-              AND al.reversal_of IS NULL AND al.reversed_by IS NULL), 0) AS open_amount
-        FROM party_movement p LEFT JOIN party_movement r ON r.id = p.reversed_by
-        WHERE p.date <= ? AND p.reversal_of IS NULL AND (r.id IS NULL OR r.date > ?) ${scope.sql})
-        WHERE open_amount > 0)`,
-      params: [day, day, day, ...scope.params],
-    };
+    return accountIds === null
+      ? { sql: openItemsOnSql("?"), params: [day] }
+      : {
+          sql: openItemsOnSql("?", "(SELECT value FROM json_each(?))"),
+          params: [day, JSON.stringify(accountIds)],
+        };
   };
 
   /** The accounts' totals: the stored ones now, or of the movements until a past day. */

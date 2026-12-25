@@ -9,6 +9,7 @@ import { currencyLabelOf } from "@handijitcom/tr-codes";
 import type { DueBasis } from "../../types/ledger";
 import { DEFAULT_AGING_BUCKETS, isValidAgingBuckets } from "../ledger/aging";
 import { dueDaySql } from "../ledger/due-day-sql";
+import { openItemsOnSql } from "../ledger/open-items-on-sql";
 import { PARTY_TEXTS, type PartyTexts } from "../texts/party.texts";
 
 /** What `debtorsReport` takes. */
@@ -42,7 +43,8 @@ const phoneSql = (column: string): string =>
  * Borçlular ve yaşlandırma for `@handijitcom/report`: every account that owes, its balance split by
  * how long each open debt is past its day on the day asked about, the oldest debt, the earliest
  * payment day, and the payments not matched to a debt yet (the split less these is the balance).
- * The same rows as `ledger.debtors`. The report opens on today.
+ * The report opens on today, with the same rows as `ledger.debtors`; a past day shows what was
+ * owed then (`openItemsOnSql`).
  */
 const debtorsReport = ({
   id,
@@ -112,13 +114,14 @@ const debtorsReport = ({
     sql: `WITH open_debt AS (
         SELECT o.account_id, o.open_amount, o.side, o.date, ${dueDaySql(dueBy, "o")} AS due,
           CAST(julianday(?) - julianday(${dueDaySql(dueBy, "o")}) AS INTEGER) AS late
-        FROM party_open_item o
+        FROM ${openItemsOnSql("?")} o
         LEFT JOIN party_item_due d ON d.movement_id = o.movement_id AND d.deleted_at IS NULL),
       aged AS (
         SELECT account_id,
           MIN(CASE WHEN side = 'debit' THEN date END) AS oldest,
           MIN(CASE WHEN side = 'debit' THEN due END) AS due,
           MAX(CASE WHEN side = 'debit' THEN MAX(COALESCE(late, 0), 0) END) AS overdue_days,
+          SUM(CASE side WHEN 'debit' THEN open_amount ELSE -open_amount END) AS balance,
           SUM(CASE WHEN side = 'credit' THEN open_amount ELSE 0 END) AS unapplied,
           SUM(CASE WHEN side = 'debit' AND COALESCE(late, 0) <= 0 THEN open_amount ELSE 0 END) AS not_due,
           ${buckets
@@ -134,19 +137,18 @@ const debtorsReport = ({
         ${phoneSql("c.phone_e164")} AS phone, a.currency,
         CASE a.currency ${currencies
           .map((code) => `WHEN '${code}' THEN '${currencyLabelOf(code)}'`)
-          .join(" ")} END AS currency_label, b.debit - b.credit AS balance,
+          .join(" ")} END AS currency_label, aged.balance,
         aged.not_due, ${buckets.map(({ key }) => `aged.${key}`).join(", ")},
         aged.unapplied, aged.oldest, aged.due, aged.overdue_days
-      FROM party_balance b
-      JOIN party_account a ON a.id = b.account_id AND a.deleted_at IS NULL
+      FROM aged
+      JOIN party_account a ON a.id = aged.account_id AND a.deleted_at IS NULL
       JOIN party_contact c ON c.id = a.contact_id AND c.deleted_at IS NULL
-      JOIN aged ON aged.account_id = a.id
-      WHERE b.debit > b.credit AND a.currency IN (${currencies
+      WHERE aged.balance > 0 AND a.currency IN (${currencies
         .map((code) => `'${code}'`)
         .join(", ")})${
         values["overdue_only"] === true ? " AND aged.overdue_days > 0" : ""
       }`,
-    params: [values["as_of"] as string],
+    params: [values["as_of"] as string, values["as_of"] as string],
   });
   return {
     id,

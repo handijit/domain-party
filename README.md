@@ -197,6 +197,10 @@ its ledger. It keeps no stock, prices or documents of its own; those packages na
   derived and rebuild (`rebuildBalances`, `rebuildPaymentStats`). An open item carries its
   movement's `side`, `date`, `due_date` and `kind`: a report of open or late debts reads
   `party_open_item o` alone, its day from `dueDaySql(dueBy, "o")`, without joining the movements.
+- **A past day**: what was open at the end of a day is `openItemsOnSql(day)`, a table with the same columns; a report
+  whose day the user picks reads it in place of `party_open_item`, never the stored rows with a day filter. `balance`,
+  `aging` and `debtorsReport` read it. A record cancelled with a day (`reverse(id, { date })`) and its matches stand
+  until that day; without one it never was. What is dated after the day is not in it.
 
 ## Customer account (cari)
 
@@ -459,7 +463,8 @@ Texts: `PARTY_TEXTS` (Turkish, replaceable). Refusals: `PartyError`, `isPartyErr
 `statementDocumentData`, `STATEMENT_TEMPLATE_KEY`. The customer account: `buildCustomerStatement`,
 `accountLine`, `accountLinePartial`, `ACCOUNT_LINE_PARTIAL`, `accountStatementTemplate`,
 `ACCOUNT_STATEMENT_TEMPLATE_KEY`, `accountStatementData`, `accountStatementFile`, `balanceInWords`,
-`debtorsReport`, `dueDaySql`. The card's record: `contactFields`, `contactFilters`,
+`debtorsReport`, `dueDaySql`, `openItemsOnSql`,
+`openingBalanceSql`. The card's record: `contactFields`, `contactFilters`,
 `contactMoneyField`, `toContactAmount`, `fromContactAmount`. Lists: `CONTACT_KINDS`,
 `PARENT_KINDS`, `LINK_KINDS`, `LOCATION_KINDS`, `ACCOUNT_KINDS`, `MEMBER_ROLES`,
 `MOVEMENT_KINDS`, `SETTLING_KINDS`, `UNDUE_KINDS`, `CONTACT_ROLES`, `LIFECYCLES`, `TAX_PROFILES`,
