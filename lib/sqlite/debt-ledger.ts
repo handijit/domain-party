@@ -5,10 +5,15 @@ import type { Kurus, Rate6 } from "@handijitcom/decimal";
 import {
   PARTY_DERIVED_EVENTS,
   buildAccountStatement,
-  dueDaySql,
+  arrangeDueParts,
+  duePartsSql,
+  fitDueParts,
+  openDueParts,
   overdueDaysOf,
   PARTY_RECORD_TYPES,
   partyError,
+  spreadDueParts,
+  storeDueParts,
 } from "@handijitcom/domain-party";
 import type {
   AccountId,
@@ -19,6 +24,7 @@ import type {
   DebtorQuery,
   DebtorRow,
   DueBasis,
+  DuePart,
   FieldIssue,
   Movement,
   MovementId,
@@ -38,6 +44,7 @@ import type {
   SourceDebtResult,
   SourceDebtsInput,
   SourceKey,
+  StoredDuePart,
 } from "@handijitcom/domain-party";
 
 import { invalid } from "./account-store";
@@ -136,30 +143,49 @@ const netByDay = (movements: readonly Movement[]): Movement[] => {
 };
 const WITH_DUE = `${MOVEMENT_SELECT.replace(
   "SELECT ",
-  "SELECT d.due_on AS due_on, d.version AS due_version, "
+  "SELECT d.due_on AS due_on, d.parts AS due_parts, d.version AS due_version, "
 )}
 LEFT JOIN party_item_due d ON d.movement_id = m.id AND d.deleted_at IS NULL`;
 
 const [ACCOUNT_SETTLED] = PARTY_DERIVED_EVENTS;
 
-type DueRow = { id: string; version: number; due_on: string };
+type DueRow = {
+  id: string;
+  version: number;
+  due_on: string;
+  parts: string | null;
+};
+/** What is agreed on a debt's payment: the parts it is due in, none when it is due on no day. */
+type DuePlan = readonly DuePart[];
+const partsOf = (parts: string): StoredDuePart[] =>
+  JSON.parse(parts) as StoredDuePart[];
+/** How a plan is stored: a debt due on one day has no parts. */
+const dueColumns = (
+  plan: DuePlan
+): { due_on: string; parts: StoredDuePart[] | null } => ({
+  due_on: (plan[0] as DuePart).dueOn,
+  parts: plan.length === 1 ? null : storeDueParts(plan),
+});
 type OpenPart = Pick<Movement, "id" | "openAmount">;
 type OpenRow = MovementRow & {
   due_on: string | null;
+  due_parts: string | null;
   due_version: number | null;
 };
 
-/** Each account's open debits put together (`columns`). */
+/** Each account's open debits put together (`columns`, over their parts). */
 const openDebitsSql = (
+  dueBy: DueBasis,
   columns: string,
   where = ""
 ): string => `SELECT o.account_id, ${columns}
   FROM party_open_item o
   LEFT JOIN party_item_due d ON d.movement_id = o.movement_id AND d.deleted_at IS NULL
-  WHERE o.side = 'debit'${where} GROUP BY o.account_id`;
+  ${duePartsSql(dueBy).join}
+  WHERE o.side = 'debit' AND ${duePartsSql(dueBy).open} > 0${where} GROUP BY o.account_id`;
 const OLDEST = "MIN(o.date) AS oldest";
 const earliestDue = (dueBy: DueBasis): string =>
-  `MIN(${dueDaySql(dueBy, "o")}) AS due`;
+  `MIN(${duePartsSql(dueBy).day}) AS due`;
 
 const DEBTOR_ORDER: Readonly<
   Record<
@@ -221,6 +247,7 @@ type DebtSpec = {
   reference: string;
   description: string;
   dueOn: string | null | undefined;
+  dueParts: readonly DuePart[] | undefined;
   rate: Rate6 | undefined;
   rateDate: string | null | undefined;
   reversedOn: string | undefined;
@@ -379,7 +406,7 @@ const createDebtLedger = (
   // ------------------------------------------------------------------- payment day ---
   const dueRowOf = (movementId: string): DueRow | undefined =>
     get<DueRow>(
-      "SELECT id, version, due_on FROM party_item_due WHERE movement_id = ? AND deleted_at IS NULL",
+      "SELECT id, version, due_on, parts FROM party_item_due WHERE movement_id = ? AND deleted_at IS NULL",
       movementId
     );
 
@@ -390,15 +417,46 @@ const createDebtLedger = (
       throw invalid([{ field: "dueOn", message: errors.dueBeforeDate }]);
   };
 
+  /**
+   * What is agreed, as it is written: a day is the whole debt's, parts add up to it exactly.
+   * Undefined when nothing is said.
+   */
+  const planOf = (
+    dueOn: string | null | undefined,
+    parts: readonly DuePart[] | undefined,
+    amount: Kurus,
+    date: string,
+    field: string
+  ): DuePlan | undefined => {
+    if (parts === undefined) {
+      if (dueOn === undefined) return undefined;
+      if (dueOn === null) return [];
+      checkDueOn(dueOn, date);
+      return [{ dueOn, amount }];
+    }
+    if (dueOn !== undefined)
+      throw new TypeError(
+        "ledger: a debt is due on one day or in parts; give one of them"
+      );
+    for (const part of parts) {
+      checkDueOn(part.dueOn, date);
+      if (!(Number.isSafeInteger(part.amount) && part.amount > 0))
+        throw invalid([{ field, message: errors.duePartInvalid }]);
+    }
+    if (parts.reduce((sum, part) => sum + part.amount, 0) !== amount)
+      throw invalid([{ field, message: errors.duePartsTotal }]);
+    return arrangeDueParts(parts);
+  };
+
   const writeDue = (
     movement: Movement,
-    dueOn: string | null,
+    plan: DuePlan,
     version?: number
   ): void => {
     const row = dueRowOf(movement.id);
     const stale =
       row !== undefined && version !== undefined && version !== row.version;
-    if (dueOn === null) {
+    if (plan.length === 0) {
       if (row === undefined) return;
       const removed = stores.itemDue.remove(row.id, version ?? row.version);
       tell(
@@ -413,42 +471,76 @@ const createDebtLedger = (
       );
       return;
     }
-    if (row?.due_on === dueOn && !stale) return;
+    const columns = dueColumns(plan);
+    const { due_on: dueOn, parts } = columns;
+    if (
+      row?.due_on === dueOn &&
+      row.parts === (parts === null ? null : JSON.stringify(parts)) &&
+      !stale
+    )
+      return;
     const written =
       row === undefined
         ? stores.itemDue.insert({
             movement_id: movement.id,
             account_id: movement.accountId,
-            due_on: dueOn,
+            ...columns,
           })
-        : stores.itemDue.update(row.id, version ?? row.version, {
-            due_on: dueOn,
-          });
+        : stores.itemDue.update(row.id, version ?? row.version, columns);
     tell(
       {
         type: "party.due.set",
         movementId: movement.id,
         accountId: movement.accountId,
         dueOn,
+        ...(parts === null ? {} : { parts: plan }),
       },
       "party_item_due",
       written.id as string,
-      { movementId: movement.id, dueOn }
+      {
+        movementId: movement.id,
+        dueOn,
+        ...(parts === null ? {} : { parts: plan }),
+      }
     );
   };
 
   const toOpenDebt = (row: OpenRow, today: string): OpenDebt => {
-    const overdueDays = overdueDaysOf(row.due_on, today);
+    const movement = toMovement(row);
+    const { amount, openAmount } = movement;
+    const parts =
+      row.due_on === null
+        ? []
+        : openDueParts(
+            row.due_parts === null
+              ? [{ dueOn: row.due_on, amount, after: 0 }]
+              : partsOf(row.due_parts),
+            openAmount,
+            today
+          );
+    const next = parts.find((part) => part.openAmount > 0) ?? parts.at(-1);
+    const dueOn = next?.dueOn ?? null;
+    const overdueDays = overdueDaysOf(dueOn, today);
     return {
-      movement: toMovement(row),
-      dueOn: row.due_on,
+      movement,
+      dueOn,
       dueVersion: row.due_version,
       overdue: overdueDays > 0,
       overdueDays,
+      overdueAmount: parts.reduce(
+        (sum, part) => sum + (part.overdue ? part.openAmount : 0),
+        0
+      ) as Kurus,
+      parts,
     };
   };
 
-  const setDue = ({ movementId, dueOn, version }: SetDueInput): OpenDebt =>
+  const setDue = ({
+    movementId,
+    dueOn,
+    parts,
+    version,
+  }: SetDueInput): OpenDebt =>
     ctx.transaction(() => {
       const movement = core.requireMovement(movementId);
       if (dueOn !== null) {
@@ -459,9 +551,18 @@ const createDebtLedger = (
           movement.openAmount === 0
         )
           throw partyError(texts, "dueNotOpen");
-        checkDueOn(dueOn, startOf(movement));
       }
-      writeDue(movement, dueOn, version);
+      writeDue(
+        movement,
+        planOf(
+          dueOn,
+          parts,
+          movement.amount,
+          startOf(movement),
+          "parts"
+        ) as DuePlan,
+        version
+      );
       return toOpenDebt(
         get<OpenRow>(`${WITH_DUE} WHERE m.id = ?`, movement.id) as OpenRow,
         ctx.today()
@@ -557,7 +658,13 @@ const createDebtLedger = (
       if (spec.reversedOn !== undefined && !isCalendarDate(spec.reversedOn))
         issues.push({ field: "reversedOn", message: errors.dateInvalid });
       if (issues.length > 0) throw invalid(issues);
-      if (typeof spec.dueOn === "string") checkDueOn(spec.dueOn, spec.date);
+      const plan = planOf(
+        spec.dueOn,
+        spec.amount === 0 ? undefined : spec.dueParts,
+        spec.amount,
+        spec.date,
+        "dueParts"
+      );
       const rows = liveOf(spec.sourceType, spec.sourceId, account.id);
       const current = wholeOf(rows);
       if (current !== null && spec.sideFixed && current.side !== spec.side)
@@ -614,9 +721,23 @@ const createDebtLedger = (
           ? isSameTotal(current as Movement, prepared, spec)
           : current !== null && sameAs(current, prepared);
       if (isSame) {
-        if (spec.dueOn !== undefined)
-          for (const row of rows)
-            if (row.side === "debit") writeDue(row, spec.dueOn);
+        if (plan !== undefined) {
+          const debits = rows
+            .filter(({ side }) => side === "debit")
+            .sort((a, b) =>
+              `${startOf(a)} ${a.id}` < `${startOf(b)} ${b.id}` ? -1 : 1
+            );
+          // The oldest is closed first: the earliest days are its.
+          const own =
+            plan.length === 0
+              ? []
+              : spreadDueParts(
+                  plan,
+                  debits.map(({ amount }) => amount)
+                );
+          for (const [index, row] of debits.entries())
+            writeDue(row, own[index] ?? []);
+        }
         return {
           change: "none",
           movement: findSourceDebt(spec),
@@ -644,11 +765,29 @@ const createDebtLedger = (
         .flatMap((row) => {
           const due = dueRowOf(row.id);
           const isKept = keptUntil(row, reversedOn) !== null;
-          return due === undefined ? [] : [{ ...due, isKept }];
+          return due === undefined
+            ? []
+            : [{ ...due, isKept, amount: row.amount }];
         })
         .sort((a, b) => a.due_on.localeCompare(b.due_on));
       for (const due of others)
         if (!due.isKept) stores.itemDue.remove(due.id, due.version);
+      // The parts of all go on together, the difference of the amount on the last of them.
+      const dues = carried === undefined ? [] : [carried, ...others];
+      const carriedPlan = dues.some(({ parts }) => parts !== null)
+        ? fitDueParts(
+            arrangeDueParts(
+              dues.flatMap((due) =>
+                due.parts === null
+                  ? [{ dueOn: due.due_on, amount: due.amount }]
+                  : partsOf(due.parts)
+              )
+            ),
+            prepared.amount
+          )
+        : dues
+            .slice(0, 1)
+            .map(({ due_on: dueOn }) => ({ dueOn, amount: prepared.amount }));
       for (const row of rows) takeBack(row, keptUntil(row, reversedOn));
       const inserted = core.insert(
         {
@@ -669,13 +808,14 @@ const createDebtLedger = (
         stores.itemDue.insert({
           movement_id: inserted.id,
           account_id: inserted.accountId,
-          due_on: carried.due_on,
+          ...dueColumns(carriedPlan),
         });
       else if (carried !== undefined)
         stores.itemDue.update(carried.id, carried.version, {
           movement_id: inserted.id,
+          ...dueColumns(carriedPlan),
         });
-      if (spec.dueOn !== undefined) writeDue(inserted, spec.dueOn);
+      if (plan !== undefined) writeDue(inserted, plan);
       const allocations = settleAccount(account.id);
       const movement = core.requireMovement(inserted.id);
       if (current === null)
@@ -718,6 +858,7 @@ const createDebtLedger = (
       reference: (input.reference ?? "").trim(),
       description: (input.description ?? "").trim(),
       dueOn: input.dueOn,
+      dueParts: input.dueParts,
       rate: input.rate,
       rateDate: input.rateDate,
       reversedOn: input.reversedOn,
@@ -781,9 +922,12 @@ const createDebtLedger = (
 
   const setOpeningBalance = (input: OpeningBalanceInput): SourceDebtResult => {
     const side = input.side ?? "debit";
-    if (side === "credit" && typeof input.dueOn === "string")
+    if (
+      side === "credit" &&
+      (typeof input.dueOn === "string" || input.dueParts !== undefined)
+    )
       throw new TypeError(
-        "ledger.setOpeningBalance: an opening credit has no payment day; leave dueOn out"
+        "ledger.setOpeningBalance: an opening credit has no payment day; leave dueOn and dueParts out"
       );
     return upsert({
       accountId: input.accountId,
@@ -799,6 +943,7 @@ const createDebtLedger = (
       reference: "",
       description: (input.description ?? "").trim(),
       dueOn: input.dueOn,
+      dueParts: input.dueParts,
       rate: input.rate,
       rateDate: input.rateDate,
       reversedOn: input.reversedOn,
@@ -838,7 +983,7 @@ const createDebtLedger = (
       dueDate,
       overdueDays: overdueDaysOf(dueDate, dayOf("today", today)),
       overdueAmount: debts.reduce(
-        (sum, debt) => sum + (debt.overdue ? debt.movement.openAmount : 0),
+        (sum, debt) => sum + debt.overdueAmount,
         0
       ) as Kurus,
     };
@@ -868,7 +1013,7 @@ const createDebtLedger = (
       late: number;
       late_amount: number;
     }>(
-      `WITH od AS (${openDebitsSql(earliestDue(dueBy))}),
+      `WITH od AS (${openDebitsSql(dueBy, earliestDue(dueBy))}),
        owed AS (SELECT b.debit - b.credit AS balance, COALESCE(od.due < ?, 0) AS late
          FROM party_balance b
          JOIN party_account a ON a.id = b.account_id AND a.deleted_at IS NULL
@@ -949,7 +1094,7 @@ const createDebtLedger = (
       balance: number;
       total: number;
     }>(
-      `${early === "" ? "" : `WITH od AS (${openDebitsSql(early)})`}
+      `${early === "" ? "" : `WITH od AS (${openDebitsSql(dueBy, early)})`}
        SELECT a.id, a.contact_id, c.name, a.code, a.currency, b.debit - b.credit AS balance,
          COUNT(*) OVER () AS total
        FROM party_balance b JOIN party_account a ON a.id = b.account_id
@@ -971,8 +1116,9 @@ const createDebtLedger = (
     const open = new Map(
       all<Open>(
         openDebitsSql(
+          dueBy,
           `${OLDEST}, ${earliestDue(dueBy)},
-           SUM(CASE WHEN ${dueDaySql(dueBy, "o")} < ? THEN o.open_amount ELSE 0 END) AS late`,
+           SUM(CASE WHEN ${duePartsSql(dueBy).day} < ? THEN ${duePartsSql(dueBy).open} ELSE 0 END) AS late`,
           ` AND o.account_id IN (${rows.map(() => "?").join(", ")})`
         ),
         day,

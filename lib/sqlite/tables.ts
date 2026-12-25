@@ -399,9 +399,10 @@ const itemDue = defineTable({
       specName: "hesap_id",
     },
     due_on: { type: "date", specName: "odeme_tarihi" },
+    parts: { type: "json", nullable: true, specName: "odeme_parcalari" },
   },
   description:
-    "The payment day (vade) agreed for an open debt: one live row per movement, moved to the debt's new movement when its amount is set again.",
+    "The payment day (vade) agreed for an open debt: one live row per movement, moved to the debt's new movement when its amount is set again; the parts it is due in, when it is due on several days.",
 });
 
 const balance = defineTable({
@@ -438,6 +439,21 @@ const openItem = defineTable({
   },
   description:
     "What a movement has not yet matched, with the movement's own side, days and kind, rebuilt from the movements and allocations (never synced).",
+});
+
+const duePart = defineTable({
+  name: "party_due_part",
+  prefix: PREFIX,
+  class: "derived",
+  key: ["movement_id", "due_on"],
+  columns: {
+    movement_id: { type: "id", references: "party_movement" },
+    due_on: { type: "date" },
+    amount: { type: "integer", scale: "kurus" },
+    after: { type: "integer", scale: "kurus" },
+  },
+  description:
+    "The parts a debt is due in, one by one, and what those due after each hold together; written by the triggers of party_item_due (never synced).",
 });
 
 const paymentStat = defineTable({
@@ -480,6 +496,7 @@ const PARTY_TABLES = Object.freeze({
   itemDue,
   balance,
   openItem,
+  duePart,
   paymentStat,
   schema: schemaTable(PREFIX),
 });

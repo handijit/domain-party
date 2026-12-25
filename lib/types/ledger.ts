@@ -623,6 +623,20 @@ type LedgerService = {
   rebuildBalances: (accountIds?: readonly AccountId[]) => RebuildResult;
 };
 
+/** A part of a debt due on a day of its own (taksit). */
+type DuePart = {
+  /** `YYYY-MM-DD`, not before the debt's date. */
+  readonly dueOn: string;
+  /** Above zero, in the account's currency's minor unit. */
+  readonly amount: Kurus;
+};
+/** A part of a debt as it stands: what is paid of the debt closed the earliest days first. */
+type DebtPart = DuePart & {
+  readonly openAmount: Kurus;
+  /** Some of it is open and its day is before today. */
+  readonly overdue: boolean;
+  readonly overdueDays: number;
+};
 /**
  * What `ledger.setSourceDebt` takes (E19, ORTAK §17): the debt a record (a work order, a
  * ticket, a sale) owes on one account, set again whenever the record changes. One live movement
@@ -643,8 +657,16 @@ type SourceDebtInput = {
   description?: string;
   /** A debit movement kind; default `charge`. */
   kind?: string;
-  /** The payment day (vade): a date sets it, null clears it, left out keeps it. */
+  /**
+   * The payment day (vade): a date sets it, null clears it, left out keeps it. Of a debt due in
+   * parts whose amount changes, the days stay and the difference is the last part's.
+   */
   dueOn?: string | null;
+  /**
+   * The parts the debt is due in, in place of `dueOn`: together exactly `amount`. Those of one day
+   * are put together. Not read when `amount` is 0.
+   */
+  dueParts?: readonly DuePart[];
   /**
    * The day a change of the amount (or its removal) is written on: what was owed on the days before
    * stays as it was, and the debt keeps its age and its due date. Before the debt's own day it is
@@ -666,6 +688,8 @@ type OpeningBalanceInput = {
   description?: string;
   /** The payment day of an opening debt, as `SourceDebtInput.dueOn`. */
   dueOn?: string | null;
+  /** The parts an opening debt is due in, as `SourceDebtInput.dueParts`. */
+  dueParts?: readonly DuePart[];
   /** The day a correction (or the removal) is written on, as `SourceDebtInput.reversedOn`. */
   reversedOn?: string;
   rate?: Rate6;
@@ -701,7 +725,7 @@ type SourceDebtKey = {
 /** One payer's part of `ledger.setSourceDebts`, when its amount alone does not say it all. */
 type SourceDebtShare = Pick<
   SourceDebtInput,
-  "amount" | "dueOn" | "rate" | "rateDate"
+  "amount" | "dueOn" | "dueParts" | "rate" | "rateDate"
 >;
 /**
  * What `ledger.setSourceDebts` takes: every payer of a record at once (a work order the customer
@@ -710,7 +734,7 @@ type SourceDebtShare = Pick<
  */
 type SourceDebtsInput = Omit<
   SourceDebtInput,
-  "accountId" | "amount" | "dueOn" | "rate" | "rateDate"
+  "accountId" | "amount" | "dueOn" | "dueParts" | "rate" | "rateDate"
 > & {
   /** Each paying account's whole debt now; 0 removes it, an empty map removes every one. */
   debts: ReadonlyMap<AccountId, Kurus | SourceDebtShare>;
@@ -745,15 +769,27 @@ type Receivables = {
 type SetDueInput = {
   /** An open debit of the account. */
   movementId: MovementId;
-  /** `YYYY-MM-DD`, not before the debt's date; null clears it. */
-  dueOn: string | null;
   /** The payment day's `dueVersion`, for the optimistic lock; left out: the current one. */
   version?: number;
-};
+} & (
+  | {
+      /** `YYYY-MM-DD`, not before the debt's date; null clears it, its parts too. */
+      dueOn: string | null;
+      parts?: undefined;
+    }
+  | {
+      /** The parts it is due in: together exactly the debt's amount, what is paid of it too. */
+      parts: readonly DuePart[];
+      dueOn?: undefined;
+    }
+);
 /** An open debt with its payment day (vade), judged on `today`. */
 type OpenDebt = {
   movement: Movement;
-  /** The agreed payment day, or null: none agreed, never overdue. */
+  /**
+   * The agreed payment day, or null: none agreed, never overdue. Of a debt due in parts, the day of
+   * the first part not paid yet (the last one's when all are).
+   */
   dueOn: string | null;
   /** The payment day's version (`setDue`'s lock), or null. */
   dueVersion: number | null;
@@ -761,6 +797,10 @@ type OpenDebt = {
   overdue: boolean;
   /** Days from `dueOn` to today when overdue, else 0. */
   overdueDays: number;
+  /** What is open of it past its day: of a debt due in parts, of those parts alone. */
+  overdueAmount: Kurus;
+  /** What it is due in, in the order of the days: one part on `dueOn` alone, none without a day. */
+  parts: DebtPart[];
 };
 /** An account's state for the customer page and the work order's side card (Güncel borç). */
 type AccountSummary = {
@@ -779,7 +819,7 @@ type AccountSummary = {
   /** Days `dueDate` is past on today, 0 when not past. */
   overdueDays: number;
   /**
-   * What is still open of the debts whose payment day is past on today: above zero exactly when
+   * What is still open of the debts (or their parts) whose payment day is past on today: above zero exactly when
    * `overdueDays` is. More than `balance` when a payment not matched yet waits beside them.
    */
   overdueAmount: Kurus;
@@ -897,7 +937,9 @@ type PartyLedgerEvent =
       readonly type: "party.due.set";
       readonly movementId: MovementId;
       readonly accountId: AccountId;
+      /** The first day, of a debt due in parts. */
       readonly dueOn: string;
+      readonly parts?: readonly DuePart[];
     }
   | {
       readonly type: "party.due.cleared";
@@ -914,6 +956,8 @@ type PartyLedgerEvent =
 /** A due rule in words ("30 gün vadeli", "Peşin"). */
 
 export type {
+  DebtPart,
+  DuePart,
   AccountStatement,
   AccountStatementQuery,
   AccountStatementRow,

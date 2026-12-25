@@ -481,6 +481,46 @@ CREATE INDEX party_open_item_due_idx
   ON party_open_item (due_date, movement_id, kind, side, account_id);
 `;
 
+/** The parts of a live payment day, one by one. */
+const DUE_PARTS_INSERT = `INSERT INTO party_due_part (movement_id, due_on, amount, after)
+    SELECT NEW.movement_id, value ->> 'dueOn', value ->> 'amount', value ->> 'after'
+    FROM json_each(NEW.parts) WHERE NEW.deleted_at IS NULL;`;
+
+/**
+ * The eleventh step (version 11, 1.25.0): a debt due in parts. `party_item_due` stays one row per
+ * debt, `due_on` the first part's day; `parts` holds `[{ dueOn, amount, after }]` in the order of
+ * the days (`after`: the parts due later, together), null when the debt is due on one day.
+ * `party_due_part` holds the parts of the live rows one by one, for the queries; its triggers
+ * write it whichever way a payment day is written (a merge taken back, a removal, an archive).
+ */
+const PARTY_SCHEMA_STEP_11_SQL = `
+ALTER TABLE party_item_due ADD COLUMN parts TEXT CHECK (parts IS NULL OR json_valid(parts));
+
+CREATE TABLE party_due_part (
+  movement_id TEXT NOT NULL REFERENCES party_movement (id),
+  due_on TEXT NOT NULL,
+  amount INTEGER NOT NULL,
+  after INTEGER NOT NULL,
+  PRIMARY KEY (movement_id, due_on)
+) WITHOUT ROWID;
+CREATE TRIGGER party_due_part_insert AFTER INSERT ON party_item_due
+WHEN NEW.parts IS NOT NULL AND NEW.deleted_at IS NULL
+BEGIN
+  ${DUE_PARTS_INSERT}
+END;
+CREATE TRIGGER party_due_part_update AFTER UPDATE OF movement_id, parts, deleted_at ON party_item_due
+WHEN OLD.parts IS NOT NULL OR NEW.parts IS NOT NULL
+BEGIN
+  DELETE FROM party_due_part WHERE movement_id = OLD.movement_id AND OLD.deleted_at IS NULL;
+  ${DUE_PARTS_INSERT}
+END;
+CREATE TRIGGER party_due_part_delete AFTER DELETE ON party_item_due
+WHEN OLD.parts IS NOT NULL AND OLD.deleted_at IS NULL
+BEGIN
+  DELETE FROM party_due_part WHERE movement_id = OLD.movement_id;
+END;
+`;
+
 /**
  * Every step, in order: step `n` takes the tables from version `n - 1` to `n`. An engine's
  * migration chain names these (or `PARTY_MODULE`), never one version's SQL alone, so that it
@@ -497,6 +537,7 @@ const PARTY_SCHEMA_STEPS: readonly ModuleStep[] = Object.freeze([
   partySchemaStep8,
   PARTY_SCHEMA_STEP_9_SQL,
   PARTY_SCHEMA_STEP_10_SQL,
+  PARTY_SCHEMA_STEP_11_SQL,
 ]);
 
 /** The version this package's store expects. */

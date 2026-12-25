@@ -8,18 +8,29 @@ import { createMemoryCashBridge } from "../../lib/testing";
 import { k, openStore, sourceId } from "../support/db";
 
 const TODAY = "2026-11-12";
-/** `PEOPLE=20000 LIMIT_MS=0 npx vitest run __tests__/sqlite/debtors-volume.test.ts` says how long a large book takes. */
+/** `PEOPLE=20000 LIMIT_MS=60000 npx vitest run __tests__/sqlite/debtors-volume.test.ts` says how long a large book takes. */
 const PEOPLE = Number(process.env["PEOPLE"] ?? 2000);
 const MONTHS = 6;
 const LIMIT_MS = Number(process.env["LIMIT_MS"] ?? 1000);
 
+const DEBT = 1_000;
+/** The open debt of a book in instalments: ten days, nine of them past. */
+const INSTALMENTS = Array.from({ length: 10 }, (_, index) => ({
+  dueOn: `2026-${String(7 + Math.floor(index / 2)).padStart(2, "0")}-${index % 2 === 0 ? "05" : "20"}`,
+  amount: k(DEBT / 10),
+}));
+
 // Guard: the report rebuilt today from the whole history (`openItemsOnSql`) and took 6.6 seconds to
 // open with 20,000 people.
-test(
-  "the debtors report opens fast in a large book, and never reads the history",
+test.each([
+  ["due on one day", {}, DEBT],
+  ["due in ten parts", { dueParts: INSTALMENTS }, 900],
+] as const)(
+  "the debtors report opens fast in a large book %s, and never reads the history",
   { timeout: 900_000 },
-  () => {
+  (name, due, late) => {
     const { store, data } = openStore({ cash: createMemoryCashBridge() });
+    let writing = 0;
     data.transaction(() => {
       let source = 0;
       for (let n = 0; n < PEOPLE; n += 1) {
@@ -31,14 +42,16 @@ test(
         )[0] as { id: AccountId };
         for (let month = 1; month <= MONTHS; month += 1) {
           const day = `2026-0${String(month)}-05`;
+          const from = performance.now();
           store.ledger.setSourceDebt({
             accountId,
             sourceType: "workorder.work_order",
             sourceId: sourceId((source += 1)),
             amount: k(1_000),
             date: day,
-            dueOn: day,
+            ...("dueParts" in due && month === MONTHS ? due : { dueOn: day }),
           });
+          writing += performance.now() - from;
           // The last month is left open.
           if (month < MONTHS)
             store.ledger.collect({
@@ -64,10 +77,10 @@ test(
     const page = store.ledger.debtors({ today: TODAY, sort: "overdue" });
     const listMs = performance.now() - listed;
     process.stdout.write(
-      `debtors: ${listMs.toFixed(0)} ms, report: ${ms.toFixed(0)} ms\n`
+      `${name}: debts written in ${writing.toFixed(0)} ms, debtors: ${listMs.toFixed(0)} ms, report: ${ms.toFixed(0)} ms\n`
     );
     expect(page).toMatchObject({ total: PEOPLE });
-    expect(page.rows[0]).toMatchObject({ overdueAmount: 1_000 });
+    expect(page.rows[0]).toMatchObject({ overdueAmount: late });
     expect(listMs, "ms to list").toBeLessThan(LIMIT_MS);
 
     const { source } = report;

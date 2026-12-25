@@ -101,6 +101,15 @@ export type {
   OpenItem,
 } from "./shared/ledger/allocation";
 export { dueDaySql } from "./shared/ledger/due-day-sql";
+export {
+  arrangeDueParts,
+  duePartsSql,
+  fitDueParts,
+  openDueParts,
+  spreadDueParts,
+  storeDueParts,
+} from "./shared/ledger/due-parts";
+export type { DuePartsSql, StoredDuePart } from "./shared/ledger/due-parts";
 export { openItemsOnSql } from "./shared/ledger/open-items-on-sql";
 export { openingBalanceSql } from "./shared/ledger/opening-balance-sql";
 export { computeDueDate, isValidDueRule } from "./shared/ledger/due-date";
@@ -251,7 +260,9 @@ export type {
   AccountStatementQuery,
   AccountStatementRow,
   AccountSummary,
+  DebtPart,
   DueBasis,
+  DuePart,
   Receivables,
   ReceivablesQuery,
   SourceDebtShare,

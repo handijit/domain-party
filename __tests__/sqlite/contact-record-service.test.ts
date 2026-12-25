@@ -625,6 +625,33 @@ describe("the list", () => {
     expect(names({ search: "0533 999 99 99" })).toEqual([]);
   });
 
+  test("counts late only the parts of a debt past their days", () => {
+    const { add, names, row, store } = open();
+    const id = add({ name: "Taksitli" });
+    store.ledger.setOpeningBalance({
+      accountId: id as AccountId,
+      date: "2026-01-01",
+      amount: k(9_000),
+      dueParts: [
+        { dueOn: "2026-02-01", amount: k(3_000) },
+        { dueOn: "2099-01-01", amount: k(6_000) },
+      ],
+    });
+    const late = () => names({ filters: { overdue: true } as never });
+    expect(row(id)).toMatchObject({ balance: 9_000, is_overdue: true });
+    expect(late()).toEqual(["Taksitli"]);
+    store.ledger.post({
+      accountId: id as AccountId,
+      date: "2026-02-01",
+      kind: "collection",
+      side: "credit",
+      amount: k(3_000),
+    });
+    store.ledger.settle(id as AccountId);
+    expect(row(id)).toMatchObject({ balance: 6_000, is_overdue: false });
+    expect(late()).toEqual([]);
+  });
+
   test("filters by each of the card's own filters", () => {
     const { names, group, tag, parent } = shop();
     const by = (filters: Values) => names({ filters: filters as never });

@@ -8,7 +8,7 @@ import { currencyLabelOf } from "@handijitcom/tr-codes";
 
 import type { DueBasis } from "../../types/ledger";
 import { DEFAULT_AGING_BUCKETS, isValidAgingBuckets } from "../ledger/aging";
-import { dueDaySql } from "../ledger/due-day-sql";
+import { duePartsSql } from "../ledger/due-parts";
 import { PARTY_TEXTS, type PartyTexts } from "../texts/party.texts";
 
 /** What `debtorsReport` takes. */
@@ -105,13 +105,16 @@ const debtorsReport = ({
           },
         ]),
   ];
+  const { day, join, open } = duePartsSql(dueBy);
   const source: ReportDefinition["source"] = (values) => {
     return {
       sql: `WITH open_debt AS (
-        SELECT o.account_id, o.open_amount, o.side, o.date, ${dueDaySql(dueBy, "o")} AS due,
-          CAST(julianday(?) - julianday(${dueDaySql(dueBy, "o")}) AS INTEGER) AS late
+        SELECT o.account_id, ${open} AS open_amount, o.side, o.date, ${day} AS due,
+          CAST(julianday(?) - julianday(${day}) AS INTEGER) AS late
         FROM party_open_item o
-        LEFT JOIN party_item_due d ON d.movement_id = o.movement_id AND d.deleted_at IS NULL),
+        LEFT JOIN party_item_due d ON d.movement_id = o.movement_id AND d.deleted_at IS NULL
+        ${join}
+        WHERE ${open} > 0),
       aged AS (
         SELECT account_id,
           MIN(CASE WHEN side = 'debit' THEN date END) AS oldest,

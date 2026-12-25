@@ -266,6 +266,8 @@ const PARTY_TEXTS = {
     sourceDebtConflict:
       "Bu kayıt bu hesaba alacak olarak yazılmış; borç olarak yeniden yazılamaz.",
     dueBeforeDate: "Ödeme tarihi borcun tarihinden önce olamaz.",
+    duePartInvalid: "Her taksitin tutarı sıfırdan büyük olmalı.",
+    duePartsTotal: "Taksitlerin toplamı borcun tutarına eşit olmalı.",
     dueNotOpen:
       "Ödenmiş ya da geri alınmış borca ödeme tarihi verilemez; hesap dökümünü yenileyin.",
     rangeInvalid: "Başlangıç tarihi bitiş tarihinden sonra olamaz.",

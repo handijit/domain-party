@@ -105,7 +105,7 @@ describe("the ninth step", () => {
     const store = createPartyStore(createDataContext(db));
     for (const name of ["Şule", "Ada", "Zeki"])
       store.contacts.save({ kind: "customer", name });
-    expect(migratePartySchema(db)).toEqual({ from: 8, to: 10 });
+    expect(migratePartySchema(db)).toEqual({ from: 8, to: 11 });
     expect(store.contacts.list().rows.map(({ name }) => name)).toEqual([
       "Ada",
       "Şule",
@@ -141,7 +141,7 @@ describe("the tenth step", () => {
         amount: k(100),
       });
     for (const day of ["2026-12-03", "2026-11-20"]) owe(day);
-    expect(migratePartySchema(db)).toEqual({ from: 9, to: 10 });
+    expect(migratePartySchema(db)).toEqual({ from: 9, to: 11 });
     owe("2026-11-30");
     const next = `SELECT o.due_date FROM party_open_item o WHERE o.kind <> 'collection'
       AND o.side = 'debit' ORDER BY o.due_date, o.movement_id LIMIT 100`;

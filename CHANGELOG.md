@@ -6,6 +6,21 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.25.0] - 2026-12-26
+
+### Added
+
+- A debt due in parts (taksit): `setDue({ movementId, parts })` and `dueParts` of `setSourceDebt`, `setSourceDebts` and
+  `setOpeningBalance`. A payment closes the earliest part; `overdueAmount`, `overdueDays`, `debtors`, `debtorsReport`
+  (each part in its own column) and `contactRecordService` count only the parts past their days.
+- `parts` and `overdueAmount` on `OpenDebt`; `parts` on the `party.due.set` event.
+- `duePartsSql`: the day and the open amount of each part, for a host's own query.
+
+### Changed
+
+- Schema version 11: `party_item_due.parts`, and `party_due_part`, which its triggers keep for the queries. A payment
+  day set before is as it was.
+
 ## [1.24.0] - 2026-12-26
 
 ### Added

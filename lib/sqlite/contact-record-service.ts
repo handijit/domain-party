@@ -17,7 +17,7 @@ import type {
 } from "@handijitcom/engine-kit";
 import {
   contactMoneyField,
-  dueDaySql,
+  duePartsSql,
   fromContactAmount,
   invalidFields,
   isPartyError,
@@ -393,11 +393,12 @@ const contactRecordService = (
     `COALESCE((SELECT SUM(b.debit - b.credit) FROM party_account pa
       JOIN party_balance b ON b.account_id = pa.id WHERE ${scopeSql(codes)}), 0)`;
   const overdueSql = (codes: readonly string[]): string =>
-    `COALESCE((SELECT SUM(o.open_amount) FROM party_account pa
+    `COALESCE((SELECT SUM(${duePartsSql(dueBy).open}) FROM party_account pa
       JOIN party_open_item o ON o.account_id = pa.id
         AND o.side = 'debit'
       LEFT JOIN party_item_due d ON d.movement_id = o.movement_id AND d.deleted_at IS NULL
-      WHERE ${scopeSql(codes)} AND ${dueDaySql(dueBy, "o")} < ${quote(today())}), 0)`;
+      ${duePartsSql(dueBy).join}
+      WHERE ${scopeSql(codes)} AND ${duePartsSql(dueBy).day} < ${quote(today())}), 0)`;
   const openingSql = (side: "debit" | "credit", code: string): string =>
     openingBalanceSql(byContact ? mainSql("c.id", [code]) : "a.id", side);
   const LAST_MOVEMENT = `(SELECT MAX(m.date) FROM party_account pa

@@ -232,6 +232,13 @@ party.ledger.collect({
   allocate: "oldest",
 });
 party.ledger.setDue({ movementId, dueOn: "2026-11-13" }); // veresiye: the payment day
+party.ledger.setDue({
+  movementId,
+  parts: [
+    { dueOn: "2026-12-01", amount: asKurus(25_000) },
+    { dueOn: "2027-01-01", amount: asKurus(25_000) },
+  ],
+}); // taksit: the same debt, due in parts
 party.ledger.accountSummary(accountId); // { balance, openItems, oldestOpenDate, dueDate, overdueDays, overdueAmount, … }
 ```
 
@@ -264,6 +271,18 @@ party.ledger.accountSummary(accountId); // { balance, openItems, oldestOpenDate,
   null clears it; `version` locks it (`dueVersion`). It follows the debt when the debt is set
   again. A debt without one is never overdue. `openDebts({ accountId, today })` lists the open
   debts oldest first with `dueOn`, `overdue` and `overdueDays`.
+- **A debt due in parts** (taksit; `setDue({ movementId, parts })`, `dueParts` of `setSourceDebt`,
+  `setSourceDebts` and `setOpeningBalance`): it stays one debt, and only the parts past their days are late.
+  The parts add up to the debt's whole amount, what is paid of it too, or they are refused; those of
+  one day are put together. A payment closes the earliest part first, and taking it back opens it
+  again: nothing is written on the parts. When the amount changes and no parts are given, the days
+  stay and the difference is the last part's. The parts follow the debt as its payment day does, on a
+  change with `reversedOn` and through a merge and its taking back; the same parts again write
+  nothing; `dueOn` puts one day in their place. `openDebts` answers `parts` (`dueOn`, `amount`,
+  `openAmount`, `overdue`, `overdueDays`) and `overdueAmount`, its `dueOn` the first part not paid.
+  A host's own query takes the row's day and open amount from `duePartsSql(dueBy)`
+  (`{ join, day, open }`, over `party_open_item o` and `party_item_due d`): `dueDaySql` alone reads
+  the first part's day for the whole debt.
 - **Summary and debtors**: `accountSummary(accountId, { today })` answers `balance`
   (debt-positive), `openItems`, `openAmount`, `oldestOpenDate`, `dueDate` (the earliest payment
   day among the open debts), `overdueDays` and `overdueAmount` (what is open of the debts past
@@ -478,7 +497,8 @@ Texts: `PARTY_TEXTS` (Turkish, replaceable). Refusals: `PartyError`, `isPartyErr
 `statementDocumentData`, `STATEMENT_TEMPLATE_KEY`. The customer account: `buildCustomerStatement`,
 `accountLine`, `accountLinePartial`, `ACCOUNT_LINE_PARTIAL`, `accountStatementTemplate`,
 `ACCOUNT_STATEMENT_TEMPLATE_KEY`, `accountStatementData`, `accountStatementFile`, `balanceInWords`,
-`debtorsReport`, `dueDaySql`, `openItemsOnSql`,
+`debtorsReport`, `dueDaySql`, `duePartsSql`, `arrangeDueParts`, `fitDueParts`, `spreadDueParts`,
+`storeDueParts`, `openDueParts`, `openItemsOnSql`,
 `openingBalanceSql`. The card's record: `contactFields`, `contactFilters`,
 `contactMoneyField`, `toContactAmount`, `fromContactAmount`. Lists: `CONTACT_KINDS`,
 `PARENT_KINDS`, `LINK_KINDS`, `LOCATION_KINDS`, `ACCOUNT_KINDS`, `MEMBER_ROLES`,
