@@ -287,7 +287,8 @@ debit, credit, runningBalance }` (the document is the movement's source, or `par
 - **Events**: `createPartyStore`'s `onEvent` hears, inside the write's transaction,
   `party.debt.created`, `party.debt.changed`, `party.debt.removed`, `party.due.set`,
   `party.due.cleared` and `party.account.settled` (`PartyLedgerEvent`); each is also an audit
-  event in data's journal.
+  event in data's journal. `PARTY_DERIVED_EVENTS` are those the store writes by itself: a list of what the user did
+  leaves them out (data's `journalEventSql`).
 
 ## The card as an engine's record
 

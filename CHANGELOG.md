@@ -6,6 +6,24 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.23.3] - 2026-12-25
+
+### Added
+
+- `PARTY_DERIVED_EVENTS`: the journal's events the store writes by itself (`party.account.settled`,
+  `party.contact.derived`), which a list of what the user did leaves out.
+
+### Changed
+
+- Schema version 9: `party_movement_reversal_idx` finds what was taken back without reading every movement, and
+  `party_contact_list_idx` holds what the people's list is searched by. It takes the place of
+  `party_contact_name_sort_idx`.
+
+### Fixed
+
+- `contactRecordService` looked up every card, in the order of the names, to search and to count its list. A search
+  in a book of 20.000 people is read from the index alone.
+
 ## [1.23.2] - 2026-12-25
 
 ### Added

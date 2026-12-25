@@ -1,6 +1,6 @@
 import { formatDay } from "@handijitcom/app-kit";
 import type { JournalEntry } from "@handijitcom/data/sqlite";
-import { partyError } from "@handijitcom/domain-party";
+import { PARTY_DERIVED_EVENTS, partyError } from "@handijitcom/domain-party";
 import type {
   AccountId,
   AccountMerge,
@@ -18,7 +18,7 @@ import type { Readers } from "./readers";
 const MERGED = "party.contact.merged";
 const UNMERGED = "party.contact.unmerged";
 /** Closes what the program wrote by itself (`contacts.derived`). */
-const DERIVED = "party.contact.derived";
+const [, CONTACT_DERIVED] = PARTY_DERIVED_EVENTS;
 
 const PAGE = 1000;
 
@@ -58,7 +58,7 @@ const createDerived =
       const answer = work();
       if (data.journal.lastSeq() >= first)
         data.journal.event({
-          type: DERIVED,
+          type: CONTACT_DERIVED,
           table: "party_contact",
           rowId: "derived",
           data: { first },
@@ -138,7 +138,7 @@ const createContactUnmerge = (
     const takenBack = new Set<number>();
     for (const entry of read(span.last)) {
       if (entry.op !== "event") continue;
-      if (entry.changes["event"] === DERIVED) own.push(spanOf(entry));
+      if (entry.changes["event"] === CONTACT_DERIVED) own.push(spanOf(entry));
       if (entry.changes["event"] !== UNMERGED) continue;
       undone.push(spanOf(entry), entry.changes["merge"] as unknown as Span);
       for (const seq of entry.changes["derived"] as number[])

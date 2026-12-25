@@ -3,6 +3,7 @@ import type { SqlValue } from "@handijitcom/data/sqlite";
 import { BASE_CURRENCY, mulDiv } from "@handijitcom/decimal";
 import type { Kurus, Rate6 } from "@handijitcom/decimal";
 import {
+  PARTY_DERIVED_EVENTS,
   buildAccountStatement,
   dueDaySql,
   overdueDaysOf,
@@ -138,6 +139,8 @@ const WITH_DUE = `${MOVEMENT_SELECT.replace(
   "SELECT d.due_on AS due_on, d.version AS due_version, "
 )}
 LEFT JOIN party_item_due d ON d.movement_id = m.id AND d.deleted_at IS NULL`;
+
+const [ACCOUNT_SETTLED] = PARTY_DERIVED_EVENTS;
 
 type DueRow = { id: string; version: number; due_on: string };
 type OpenRow = MovementRow & {
@@ -349,7 +352,7 @@ const createDebtLedger = (
     if (made.length > 0)
       tell(
         {
-          type: "party.account.settled",
+          type: ACCOUNT_SETTLED,
           accountId: accountId as AccountId,
           allocations: made,
         },

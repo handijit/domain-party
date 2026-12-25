@@ -112,6 +112,7 @@ export {
   UNDUE_KINDS,
   isMovementKindName,
 } from "./shared/ledger/movement-kinds";
+export { PARTY_DERIVED_EVENTS } from "./shared/ledger/derived-events";
 export { buildStatement, weightedAverageDays } from "./shared/ledger/statement";
 export {
   buildAccountStatement,

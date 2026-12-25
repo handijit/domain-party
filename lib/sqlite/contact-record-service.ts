@@ -732,6 +732,7 @@ const contactRecordService = (
         ...filters,
       ],
       orderBy: orderOf(query),
+      ...(isAll ? {} : { countBy: "c.name_sort" }),
       offset: query.offset,
       limit: query.limit,
     });

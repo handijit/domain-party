@@ -109,6 +109,8 @@ type PageQuery = {
   readonly key: string;
   readonly where: readonly (Clause | null)[];
   readonly orderBy: string;
+  /** The order whose index holds what the search reads: the count is read from it alone. */
+  readonly countBy?: string;
   readonly offset: number;
   readonly limit: number;
 };
@@ -119,7 +121,7 @@ type PageQuery = {
  */
 const readPage = <R extends { id: string }>(
   db: SqlConnection,
-  { select, from, key, where, orderBy, offset, limit }: PageQuery
+  { select, from, key, where, orderBy, countBy, offset, limit }: PageQuery
 ): { rows: R[]; total: number } => {
   const clauses = where.filter((clause) => clause !== null);
   const condition = clauses.map(({ sql }) => `(${sql})`).join(" AND ");
@@ -128,7 +130,9 @@ const readPage = <R extends { id: string }>(
   // (every row) keeps it from folding the two back into one: without it the count reads each table.
   const { total } = db
     .prepare(
-      `SELECT COUNT(*) AS total FROM (SELECT 1 FROM ${from} WHERE ${condition} LIMIT -1)`
+      `SELECT COUNT(*) AS total FROM (SELECT 1 FROM ${from} WHERE ${condition}${
+        countBy === undefined ? "" : ` ORDER BY ${countBy}`
+      } LIMIT -1)`
     )
     .get(...params) as { total: number };
   const ids = (

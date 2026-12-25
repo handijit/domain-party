@@ -461,6 +461,18 @@ CREATE INDEX party_contact_person_email_idx ON party_contact_person (lower(email
 };
 
 /**
+ * The ninth step (version 9, 1.23.3): what was taken back is found without reading every movement,
+ * and the people's list is searched, counted and put in order from its index alone.
+ */
+const PARTY_SCHEMA_STEP_9_SQL = `
+CREATE INDEX party_movement_reversal_idx ON party_movement (reversal_of, date)
+  WHERE reversal_of IS NOT NULL;
+CREATE INDEX party_contact_list_idx
+  ON party_contact (name_sort, id, search, phone_e164, lifecycle, entity) WHERE deleted_at IS NULL;
+DROP INDEX party_contact_name_sort_idx;
+`;
+
+/**
  * Every step, in order: step `n` takes the tables from version `n - 1` to `n`. An engine's
  * migration chain names these (or `PARTY_MODULE`), never one version's SQL alone, so that it
  * keeps up when a version is added.
@@ -474,6 +486,7 @@ const PARTY_SCHEMA_STEPS: readonly ModuleStep[] = Object.freeze([
   PARTY_SCHEMA_STEP_6_SQL,
   PARTY_SCHEMA_STEP_7_SQL,
   partySchemaStep8,
+  PARTY_SCHEMA_STEP_9_SQL,
 ]);
 
 /** The version this package's store expects. */
