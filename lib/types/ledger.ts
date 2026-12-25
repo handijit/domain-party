@@ -778,6 +778,11 @@ type AccountSummary = {
   dueDate: string | null;
   /** Days `dueDate` is past on today, 0 when not past. */
   overdueDays: number;
+  /**
+   * What is still open of the debts whose payment day is past on today: above zero exactly when
+   * `overdueDays` is. More than `balance` when a payment not matched yet waits beside them.
+   */
+  overdueAmount: Kurus;
 };
 /** What `ledger.debtors` takes. */
 type DebtorQuery = {
@@ -813,6 +818,8 @@ type DebtorRow = {
   oldestOpenDate: string | null;
   dueDate: string | null;
   overdueDays: number;
+  /** What is still open of the debts past the day `dueBy` reads; `overdueDays` is of the oldest. */
+  overdueAmount: Kurus;
 };
 /** What `ledger.accountStatement` takes. */
 type AccountStatementQuery = {

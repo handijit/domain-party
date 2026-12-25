@@ -144,6 +144,7 @@ describe("S35: Güncel borç and collection", () => {
       oldestOpenDate: "2026-11-01",
       dueDate: "2026-11-13",
       overdueDays: 1,
+      overdueAmount: 90_000,
     });
     expect(store.ledger.debtors({ today: "2026-11-14" })).toEqual({
       total: 1,
@@ -158,6 +159,7 @@ describe("S35: Güncel borç and collection", () => {
           oldestOpenDate: "2026-11-01",
           dueDate: "2026-11-13",
           overdueDays: 1,
+          overdueAmount: 90_000,
         },
       ],
     });
@@ -566,6 +568,7 @@ describe("settling, the summary and the journal", () => {
       oldestOpenDate: null,
       dueDate: null,
       overdueDays: 0,
+      overdueAmount: 0,
     });
     store.ledger.post({
       accountId: account,

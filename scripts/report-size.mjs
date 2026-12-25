@@ -6,10 +6,10 @@ import { brotliCompressSync, gzipSync } from "node:zlib";
 // bundler minifies), so the budgets catch an accidentally bundled peer or a copy of another
 // entry. The stylesheet ships as written.
 const BUDGETS = {
-  // 1.21.0 measured 33_570: the open items of a past day are its own code.
-  "build/index.mjs": 34_300,
-  // 1.22.0 measured 69_263: a debt changed on a day of its own and the finds of a person.
-  "build/sqlite.mjs": 70_600,
+  // 1.24.0 measured 34_120: the open items of a past day are its own code.
+  "build/index.mjs": 34_600,
+  // 1.24.0 measured 70_200: a debt changed on a day of its own, the finds of a person, what is late.
+  "build/sqlite.mjs": 71_400,
   "build/react.mjs": 8_500,
   "build/testing.mjs": 5_600,
   "build/styles.css": 1_300,

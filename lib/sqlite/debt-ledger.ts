@@ -837,6 +837,10 @@ const createDebtLedger = (
         debts[0] === undefined ? null : startOf(debts[0].movement),
       dueDate,
       overdueDays: overdueDaysOf(dueDate, dayOf("today", today)),
+      overdueAmount: debts.reduce(
+        (sum, debt) => sum + (debt.overdue ? debt.movement.openAmount : 0),
+        0
+      ) as Kurus,
     };
   };
 
@@ -958,13 +962,20 @@ const createDebtLedger = (
       clamp(limit, 200, 2000),
       offsetOf(offset)
     );
-    type Open = { account_id: string; oldest: string; due: string | null };
+    type Open = {
+      account_id: string;
+      oldest: string;
+      due: string | null;
+      late: number;
+    };
     const open = new Map(
       all<Open>(
         openDebitsSql(
-          `${OLDEST}, ${earliestDue(dueBy)}`,
+          `${OLDEST}, ${earliestDue(dueBy)},
+           SUM(CASE WHEN ${dueDaySql(dueBy, "o")} < ? THEN o.open_amount ELSE 0 END) AS late`,
           ` AND o.account_id IN (${rows.map(() => "?").join(", ")})`
         ),
+        day,
         ...rows.map(({ id }) => id)
       ).map((row) => [row.account_id, row])
     );
@@ -972,7 +983,7 @@ const createDebtLedger = (
       total: rows[0]?.total ?? 0,
       rows: rows.map((row) => {
         // Who owes has an open debit: the open items add up to the balance.
-        const { oldest, due } = open.get(row.id) as Open;
+        const { late, oldest, due } = open.get(row.id) as Open;
         return {
           accountId: row.id as AccountId,
           contactId: row.contact_id as DebtorRow["contactId"],
@@ -983,6 +994,7 @@ const createDebtLedger = (
           oldestOpenDate: oldest,
           dueDate: due,
           overdueDays: overdueDaysOf(due, day),
+          overdueAmount: late as Kurus,
         };
       }),
     };

@@ -59,6 +59,17 @@ test(
     expect(totals?.["balance"]).toMatchObject({ value: PEOPLE * 1_000 });
     expect(ms, "ms to open").toBeLessThan(LIMIT_MS);
 
+    // The list of the screen, its late amounts with it.
+    const listed = performance.now();
+    const page = store.ledger.debtors({ today: TODAY, sort: "overdue" });
+    const listMs = performance.now() - listed;
+    process.stdout.write(
+      `debtors: ${listMs.toFixed(0)} ms, report: ${ms.toFixed(0)} ms\n`
+    );
+    expect(page).toMatchObject({ total: PEOPLE });
+    expect(page.rows[0]).toMatchObject({ overdueAmount: 1_000 });
+    expect(listMs, "ms to list").toBeLessThan(LIMIT_MS);
+
     const { source } = report;
     const { sql, params = [] } = (source as Exclude<typeof source, string>)({});
     const plan = data.db

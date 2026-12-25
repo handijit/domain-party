@@ -105,12 +105,55 @@ describe("the ninth step", () => {
     const store = createPartyStore(createDataContext(db));
     for (const name of ["Şule", "Ada", "Zeki"])
       store.contacts.save({ kind: "customer", name });
-    expect(migratePartySchema(db)).toEqual({ from: 8, to: 9 });
+    expect(migratePartySchema(db)).toEqual({ from: 8, to: 10 });
     expect(store.contacts.list().rows.map(({ name }) => name)).toEqual([
       "Ada",
       "Şule",
       "Zeki",
     ]);
+  });
+});
+
+describe("the tenth step", () => {
+  // Guard: a due list sorted every open item (188.400 of them) to show its first page.
+  test("a 1.23.4 file (version 9) with its debts lists them in the order of their days", () => {
+    const db = new DatabaseSync(":memory:");
+    db.exec("PRAGMA foreign_keys = ON");
+    migrateDataTables(db);
+    for (const step of PARTY_SCHEMA_STEPS.slice(0, 9))
+      if (typeof step === "string") db.exec(step);
+      else step(db);
+    db.exec(
+      "CREATE TABLE party_schema (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL); INSERT INTO party_schema VALUES (1, 9)"
+    );
+    const store = createPartyStore(createDataContext(db));
+    const { id } = store.contacts.save({ kind: "customer", name: "Ada" });
+    const { id: accountId } = store.accounts.forContact(id)[0] as {
+      id: AccountId;
+    };
+    const owe = (dueDate: string) =>
+      store.ledger.post({
+        accountId,
+        kind: "invoice",
+        side: "debit",
+        date: "2026-11-01",
+        dueDate,
+        amount: k(100),
+      });
+    for (const day of ["2026-12-03", "2026-11-20"]) owe(day);
+    expect(migratePartySchema(db)).toEqual({ from: 9, to: 10 });
+    owe("2026-11-30");
+    const next = `SELECT o.due_date FROM party_open_item o WHERE o.kind <> 'collection'
+      AND o.side = 'debit' ORDER BY o.due_date, o.movement_id LIMIT 100`;
+    expect(planOf(db, next)).toEqual([
+      "SCAN o USING COVERING INDEX party_open_item_due_idx",
+    ]);
+    expect(
+      db
+        .prepare(next)
+        .all()
+        .map((row) => row["due_date"])
+    ).toEqual(["2026-11-20", "2026-11-30", "2026-12-03"]);
   });
 });
 

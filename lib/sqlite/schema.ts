@@ -473,6 +473,15 @@ DROP INDEX party_contact_name_sort_idx;
 `;
 
 /**
+ * The tenth step (version 10, 1.24.0): what falls due next is read in its order, a page at a time,
+ * and not sorted out of every open item. The columns after the order are what a due list leaves out by.
+ */
+const PARTY_SCHEMA_STEP_10_SQL = `
+CREATE INDEX party_open_item_due_idx
+  ON party_open_item (due_date, movement_id, kind, side, account_id);
+`;
+
+/**
  * Every step, in order: step `n` takes the tables from version `n - 1` to `n`. An engine's
  * migration chain names these (or `PARTY_MODULE`), never one version's SQL alone, so that it
  * keeps up when a version is added.
@@ -487,6 +496,7 @@ const PARTY_SCHEMA_STEPS: readonly ModuleStep[] = Object.freeze([
   PARTY_SCHEMA_STEP_7_SQL,
   partySchemaStep8,
   PARTY_SCHEMA_STEP_9_SQL,
+  PARTY_SCHEMA_STEP_10_SQL,
 ]);
 
 /** The version this package's store expects. */

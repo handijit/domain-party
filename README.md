@@ -232,7 +232,7 @@ party.ledger.collect({
   allocate: "oldest",
 });
 party.ledger.setDue({ movementId, dueOn: "2026-11-13" }); // veresiye: the payment day
-party.ledger.accountSummary(accountId); // { balance, openItems, oldestOpenDate, dueDate, overdueDays, … }
+party.ledger.accountSummary(accountId); // { balance, openItems, oldestOpenDate, dueDate, overdueDays, overdueAmount, … }
 ```
 
 - **One live debt per source per account** (`setSourceDebt`, `removeSourceDebt`,
@@ -266,7 +266,8 @@ party.ledger.accountSummary(accountId); // { balance, openItems, oldestOpenDate,
   debts oldest first with `dueOn`, `overdue` and `overdueDays`.
 - **Summary and debtors**: `accountSummary(accountId, { today })` answers `balance`
   (debt-positive), `openItems`, `openAmount`, `oldestOpenDate`, `dueDate` (the earliest payment
-  day among the open debts) and `overdueDays`. `debtors({ today, search, currency, overdueOnly,
+  day among the open debts), `overdueDays` and `overdueAmount` (what is open of the debts past
+  their day; a debtor's row has it too). `debtors({ today, search, currency, overdueOnly,
 sort, direction, offset, limit })` lists the accounts with a balance above zero (`sort`:
   `balance`, `name`, `oldest`, `due`, `overdue`) as `{ rows, total }`.
 - **A source several accounts pay** (`setSourceDebts({ sourceType, sourceId, date, reference,

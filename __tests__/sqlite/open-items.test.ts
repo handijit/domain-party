@@ -34,6 +34,55 @@ const checkOpenItems = (db: DatabaseSync): void => {
   expect(stored(db)).toEqual(db.prepare(FROM_SOURCE).all());
 };
 
+/** What is late on a day, added up by hand from the movements and the days given by hand. */
+const checkOverdue = (
+  { db, store }: Pick<ReturnType<typeof openStore>, "db" | "store">,
+  accounts: readonly AccountId[],
+  today: string
+): number => {
+  const agreed = new Map(
+    db
+      .prepare(
+        "SELECT movement_id, due_on FROM party_item_due WHERE deleted_at IS NULL"
+      )
+      .all()
+      .map((row) => [row["movement_id"], row["due_on"] as string])
+  );
+  const items = db
+    .prepare(FROM_SOURCE)
+    .all()
+    .filter(({ side }) => side === "debit");
+  const undue: readonly unknown[] = UNDUE_KINDS;
+  const lateOf = (account: AccountId, dueBy: "agreed" | "terms"): number => {
+    let sum = 0;
+    for (const item of items) {
+      const own = undue.includes(item["kind"]) ? null : item["due_date"];
+      const due =
+        agreed.get(item["movement_id"]) ?? (dueBy === "terms" ? own : null);
+      if (item["account_id"] === account && typeof due === "string")
+        sum += due < today ? (item["open_amount"] as number) : 0;
+    }
+    return sum;
+  };
+  for (const account of accounts) {
+    const { overdueAmount, overdueDays } = store.ledger.accountSummary(
+      account,
+      { today }
+    );
+    expect(overdueAmount).toBe(lateOf(account, "agreed"));
+    expect(overdueAmount > 0).toBe(overdueDays > 0);
+  }
+  let seen = 0;
+  for (const dueBy of ["agreed", "terms"] as const)
+    for (const row of store.ledger.debtors({ today, dueBy }).rows) {
+      expect(row.overdueAmount).toBe(lateOf(row.accountId, dueBy));
+      expect(row.overdueAmount > 0).toBe(row.overdueDays > 0);
+      // A part of what is owed is late, and the rest is not.
+      if (row.overdueAmount > 0 && row.overdueAmount < row.balance) seen += 1;
+    }
+  return seen;
+};
+
 const WORK = "workorder.work_order";
 
 const world = () => {
@@ -195,62 +244,75 @@ describe("an open item's own side, days and kind", () => {
     expect(store.ledger.rebuildBalances()).toMatchObject({ fixed: 0 });
   });
 
-  test("hold in random ledgers", () => {
-    for (let seed = 1; seed <= 20; seed += 1) {
-      const { db, store, first, second, debt } = world();
-      const { int, pick, chance } = randomOf(seed);
-      const day = (): string =>
-        `2026-${pick(["09", "10", "11"])}-${String(1 + int(12)).padStart(2, "0")}`;
-      const live = () =>
-        db
-          .prepare(
-            "SELECT id, account_id FROM party_movement WHERE reversal_of IS NULL AND reversed_by IS NULL"
-          )
-          .all() as { id: MovementId; account_id: AccountId }[];
-      const steps: (() => unknown)[] = [
-        () => debt(pick([first, second]), 1 + int(6), int(9) * 100, day()),
-        () =>
-          store.ledger.collect({
-            accountId: pick([first, second]),
-            amount: k(100 + int(900)),
-            cashAccountId: sourceId(900),
-            date: day(),
-          }),
-        () =>
-          store.ledger.setOpeningBalance({
-            accountId: pick([first, second]),
-            date: day(),
-            amount: k(int(5) * 100),
-            side: pick(["debit", "credit"]),
-          }),
-        () => store.ledger.settle(pick([first, second])),
-        () => {
-          const open = store.ledger.openDebts({ accountId: first });
-          if (open.length === 0) return;
-          store.ledger.setDue({
-            movementId: pick(open).movement.id,
-            dueOn: chance(0.3) ? null : day().replace("2026", "2027"),
-          });
-        },
-        () => {
-          const movements = live();
-          if (movements.length > 0) store.ledger.reverse(pick(movements).id);
-        },
-      ];
-      for (let step = 0; step < 40; step += 1) {
-        pick(steps)();
+  test(
+    "hold in random ledgers, and what is late adds up",
+    { timeout: 60_000 },
+    () => {
+      let partly = 0;
+      for (let seed = 1; seed <= 20; seed += 1) {
+        const { db, store, first, second, debt } = world();
+        const { int, pick, chance } = randomOf(seed);
+        const day = (): string =>
+          `2026-${pick(["09", "10", "11"])}-${String(1 + int(12)).padStart(2, "0")}`;
+        const live = () =>
+          db
+            .prepare(
+              "SELECT id, account_id FROM party_movement WHERE reversal_of IS NULL AND reversed_by IS NULL"
+            )
+            .all() as { id: MovementId; account_id: AccountId }[];
+        const steps: (() => unknown)[] = [
+          () => debt(pick([first, second]), 1 + int(6), int(9) * 100, day()),
+          () =>
+            store.ledger.collect({
+              accountId: pick([first, second]),
+              amount: k(100 + int(900)),
+              cashAccountId: sourceId(900),
+              date: day(),
+            }),
+          () =>
+            store.ledger.setOpeningBalance({
+              accountId: pick([first, second]),
+              date: day(),
+              amount: k(int(5) * 100),
+              side: pick(["debit", "credit"]),
+            }),
+          () => store.ledger.settle(pick([first, second])),
+          () => {
+            const open = store.ledger.openDebts({ accountId: first });
+            if (open.length === 0) return;
+            store.ledger.setDue({
+              movementId: pick(open).movement.id,
+              dueOn: chance(0.3) ? null : day().replace("2026", "2027"),
+            });
+          },
+          () => {
+            const movements = live();
+            if (movements.length > 0) store.ledger.reverse(pick(movements).id);
+          },
+        ];
+        for (let step = 0; step < 40; step += 1) {
+          pick(steps)();
+          checkOpenItems(db);
+          partly += checkOverdue(
+            { db, store },
+            [first, second],
+            pick(["2026-10-07", "2026-11-13", "2027-10-07"])
+          );
+        }
+        const { version } = store.accounts.get(second) as { version: number };
+        store.accounts.merge({
+          keepId: first,
+          mergeId: second,
+          mergeVersion: version,
+        });
         checkOpenItems(db);
+        partly += checkOverdue({ db, store }, [first], "2027-10-07");
+        expect(store.ledger.rebuildBalances()).toMatchObject({ fixed: 0 });
       }
-      const { version } = store.accounts.get(second) as { version: number };
-      store.accounts.merge({
-        keepId: first,
-        mergeId: second,
-        mergeVersion: version,
-      });
-      checkOpenItems(db);
-      expect(store.ledger.rebuildBalances()).toMatchObject({ fixed: 0 });
+      // What the rows above are for: part of a debt late, the rest not.
+      expect(partly).toBeGreaterThan(50);
     }
-  });
+  );
 });
 
 describe("the sixth step", () => {

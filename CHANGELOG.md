@@ -6,6 +6,18 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.24.0] - 2026-12-26
+
+### Added
+
+- `overdueAmount` on `AccountSummary` and `DebtorRow`: what is still open of the debts past the day `overdueDays`
+  counts from, so a screen says how much of a debt is late and not the whole of it.
+
+### Changed
+
+- Schema version 10: `party_open_item_due_idx` holds the open items in the order of their due dates, so a list of what
+  falls due next reads its first page alone.
+
 ## [1.23.4] - 2026-12-25
 
 ### Fixed
