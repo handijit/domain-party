@@ -6,6 +6,16 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.23.4] - 2026-12-25
+
+### Fixed
+
+- A debt set on an account read all of the account's open debts and movements, so ten thousand debts on one account
+  took a square of their count. The open items are found by their side and a source's days by the source; posting them
+  took 18 seconds and takes about 2.
+- A payment read every open debt of its account as a whole movement to match it. The matching reads only what it
+  compares.
+
 ## [1.23.3] - 2026-12-25
 
 ### Added

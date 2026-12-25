@@ -143,6 +143,7 @@ LEFT JOIN party_item_due d ON d.movement_id = m.id AND d.deleted_at IS NULL`;
 const [ACCOUNT_SETTLED] = PARTY_DERIVED_EVENTS;
 
 type DueRow = { id: string; version: number; due_on: string };
+type OpenPart = Pick<Movement, "id" | "openAmount">;
 type OpenRow = MovementRow & {
   due_on: string | null;
   due_version: number | null;
@@ -302,12 +303,15 @@ const createDebtLedger = (
     wholeOf(liveOf(sourceType, sourceId, accountId));
 
   // ------------------------------------------------------------------------ settling ---
-  const openByAge = (accountId: string, side: MovementSide): Movement[] =>
-    all<MovementRow>(
-      `${MOVEMENT_SELECT} WHERE o.account_id = ? AND m.side = ? ORDER BY ${BY_AGE}`,
+  /** Only what the matching reads: a payment on an account of thousands of open debts reads them all. */
+  const openByAge = (accountId: string, side: MovementSide): OpenPart[] =>
+    all<OpenPart>(
+      `SELECT m.id, o.open_amount AS openAmount FROM party_open_item o
+       JOIN party_movement m ON m.id = o.movement_id
+       WHERE o.account_id = ? AND o.side = ? ORDER BY ${BY_AGE}`,
       accountId,
       side
-    ).map(toMovement);
+    );
 
   /**
    * Matches the account's open credits, oldest first, with its open debits, oldest first (by
@@ -318,7 +322,7 @@ const createDebtLedger = (
     only,
     differenceOn
   ) => {
-    const openOf = (side: MovementSide): Movement[] => {
+    const openOf = (side: MovementSide): OpenPart[] => {
       const open = openByAge(accountId, side);
       return only?.side === side
         ? open.filter(({ id }) => only.ids.has(id))
@@ -338,7 +342,7 @@ const createDebtLedger = (
         const take = Math.min(open, left[index] as number);
         made.push(
           core.allocate(
-            (debits[index] as Movement).id,
+            (debits[index] as OpenPart).id,
             credit.id,
             take as Kurus,
             differenceOn
@@ -474,7 +478,7 @@ const createDebtLedger = (
     requireAccount(accountId);
     const day = dayOf("today", today);
     return all<OpenRow>(
-      `${WITH_DUE} WHERE o.account_id = ? AND m.side = 'debit' ORDER BY ${BY_AGE}`,
+      `${WITH_DUE} WHERE o.account_id = ? AND o.side = 'debit' ORDER BY ${BY_AGE}`,
       accountId
     ).map((row) => toOpenDebt(row, day));
   };
@@ -527,12 +531,13 @@ const createDebtLedger = (
 
   /**
    * The first day a debt set now can be written on: no earlier than the day its source's last one
-   * stood until, or the days before would count both.
+   * stood until, or the days before would count both. (`+date`: a bare `MAX(date)` is read by the
+   * account's days, every movement of it.)
    */
   const freeFrom = ({ accountId, sourceId, sourceType }: DebtSpec) =>
     (
       get<{ day: string | null }>(
-        `SELECT MAX(date) AS day FROM party_movement WHERE source_type = ? AND source_id = ?
+        `SELECT MAX(+date) AS day FROM party_movement WHERE source_type = ? AND source_id = ?
            AND account_id = ? AND reversal_of IS NOT NULL AND counts_from IS NOT NULL`,
         sourceType,
         sourceId,

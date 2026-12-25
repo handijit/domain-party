@@ -52,6 +52,7 @@ import type {
   MovementOrigin,
   MovementQuery,
   MovementSide,
+  OpenItem,
   OpeningInput,
   PaymentStats,
   PaymentStatsOptions,
@@ -735,11 +736,21 @@ const createLedgerStore = (
     const params: SqlValue[] = [accountId];
     if (side !== undefined) params.push(side);
     return all<MovementRow>(
-      `${MOVEMENT_SELECT} WHERE o.account_id = ? ${side === undefined ? "" : "AND m.side = ?"}
+      `${MOVEMENT_SELECT} WHERE o.account_id = ? ${side === undefined ? "" : "AND o.side = ?"}
        ORDER BY m.due_date, m.date, m.id`,
       ...params
     ).map(toMovement);
   };
+
+  /** What `planAllocation` reads of an account's open items, and no more. */
+  const payable = (accountId: AccountId, side: MovementSide): OpenItem[] =>
+    all<OpenItem>(
+      `SELECT o.movement_id AS id, o.kind, o.due_date AS dueDate, m.date, o.open_amount AS openAmount
+       FROM party_open_item o JOIN party_movement m ON m.id = o.movement_id
+       WHERE o.account_id = ? AND o.side = ?`,
+      accountId,
+      side
+    );
 
   const allocateTargets = (
     movement: Movement,
@@ -772,7 +783,7 @@ const createLedgerStore = (
     requireAccount(accountId);
     if (!(Number.isSafeInteger(amount) && amount > 0))
       throw invalid([{ field: "amount", message: errors.amountInvalid }]);
-    const items = openItems({ accountId, side: rule.side ?? "debit" });
+    const items = payable(accountId, rule.side ?? "debit");
     const targets = planAllocation(amount, items, planOptions(rule));
     const taken = targets.reduce((sum, target) => sum + target.amount, 0);
     return {
@@ -813,7 +824,7 @@ const createLedgerStore = (
           fresh,
           planAllocation(
             fresh.openAmount,
-            openItems({ accountId, side: opposite(fresh.side) }),
+            payable(accountId, opposite(fresh.side)),
             options
           )
         );
