@@ -137,6 +137,58 @@ describe("the debtors report", () => {
     ).toBe(5_000);
   });
 
+  test("a debt and a payment dated ahead count today, as in the ledger's debtors", () => {
+    const { run, store, account, debt, ece, can } = world();
+    const ahead = "2026-12-20";
+    const collect = (accountId: AccountId, amount: number, allocate?: "none") =>
+      store.ledger.collect({
+        accountId,
+        date: ahead,
+        amount: k(amount),
+        cashAccountId: "kasa",
+        method: "Nakit",
+        ...(allocate === undefined ? {} : { allocate }),
+      } as never);
+    // Owes only what is dated ahead.
+    const deniz = account("Deniz Ak");
+    debt(deniz, 3_000, ahead, "2027-01-05");
+    // Paid in full by a payment dated ahead: owes nothing.
+    const efe = account("Efe Koç");
+    debt(efe, 4_000, "2026-09-01", "2026-09-10");
+    collect(efe, 4_000);
+    // Paid in part ahead, matched and not.
+    collect(ece, 10_000);
+    collect(can, 2_000, "none");
+    const { rows } = run();
+    expect(
+      rows.map(({ values }) => [values["name"], values["balance"]])
+    ).toEqual([
+      ["Ece Yılmaz", 25_000],
+      ["Can Demir", 5_000],
+      ["Deniz Ak", 3_000],
+    ]);
+    for (const dueBy of ["agreed", "terms"] as const)
+      expect(
+        run({ dueBy }).rows.map(({ key, values }) => [
+          key,
+          values["balance"],
+          values["oldest"],
+          values["due"],
+          values["overdue_days"],
+        ])
+      ).toEqual(
+        store.ledger
+          .debtors({ today: TODAY, dueBy })
+          .rows.map((row) => [
+            row.accountId,
+            row.balance,
+            row.oldestOpenDate,
+            row.dueDate,
+            row.overdueDays,
+          ])
+      );
+  });
+
   test("more currencies are told apart and never added up", () => {
     const { run, account, debt } = world();
     const usd = account("Zed Ltd.", { currency: "USD" });
@@ -203,7 +255,6 @@ test("says how things stand today in Turkey, and asks for no day", () => {
     // Half past midnight there: already the new year.
     const { source } = definition;
     expect(typeof source === "function" && source({}).params).toEqual([
-      "2027-01-01",
       "2027-01-01",
     ]);
   } finally {

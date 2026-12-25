@@ -6,6 +6,24 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.23.2] - 2026-12-25
+
+### Added
+
+- `cancelledKinds` texts ("Tahsilat iptali", "Ödeme iptali") and `isReversal` on a row of `ledger.accountStatement`.
+
+### Changed
+
+- A collection cancelled on a later day is "Tahsilat iptali TH-…" on the customer's statement, a payment
+  "Ödeme iptali …"; before, both rows read "Tahsilat TH-…". `movementLabel` (the ledger's list, the balance
+  statement and their files) says the same in place of "Tahsilat (Ters kayıt)". A name from the program's own
+  source still comes first.
+
+### Fixed
+
+- `debtorsReport` rebuilt today's open items from the whole history and took seconds to open in a large book. It reads
+  `party_open_item`, and its rows are those of `ledger.debtors` again, what is dated ahead included.
+
 ## [1.23.1] - 2026-12-25
 
 ### Fixed

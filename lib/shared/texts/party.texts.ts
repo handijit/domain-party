@@ -136,6 +136,11 @@ const PARTY_TEXTS = {
     adjustment: "Düzeltme",
     import_close: "Dış kapama",
   } as Record<string, string>,
+  /** A movement taken back, by its kind; one not here is its kind and `statement.reversal`. */
+  cancelledKinds: {
+    collection: "Tahsilat iptali",
+    payment: "Ödeme iptali",
+  } as Record<string, string>,
   dueRules: {
     none: "Peşin",
     days: "{days} gün vadeli",

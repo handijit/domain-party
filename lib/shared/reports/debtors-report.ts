@@ -9,7 +9,6 @@ import { currencyLabelOf } from "@handijitcom/tr-codes";
 import type { DueBasis } from "../../types/ledger";
 import { DEFAULT_AGING_BUCKETS, isValidAgingBuckets } from "../ledger/aging";
 import { dueDaySql } from "../ledger/due-day-sql";
-import { openItemsOnSql } from "../ledger/open-items-on-sql";
 import { PARTY_TEXTS, type PartyTexts } from "../texts/party.texts";
 
 /** What `debtorsReport` takes. */
@@ -45,7 +44,8 @@ const phoneSql = (column: string): string =>
  * Borçlular ve yaşlandırma for `@handijitcom/report`: every account that owes, its balance split by
  * how long each open debt is past its day today, the oldest debt, the earliest payment day, and the
  * payments not matched to a debt yet (the split less these is the balance). It always says how
- * things stand today, with the same rows as `ledger.debtors`: no day is asked for.
+ * things stand now, with the same rows as `ledger.debtors`, what is dated ahead among them: it
+ * reads the open items as they are kept, never the past (`openItemsOnSql`).
  */
 const debtorsReport = ({
   id,
@@ -106,12 +106,11 @@ const debtorsReport = ({
         ]),
   ];
   const source: ReportDefinition["source"] = (values) => {
-    const day = today();
     return {
       sql: `WITH open_debt AS (
         SELECT o.account_id, o.open_amount, o.side, o.date, ${dueDaySql(dueBy, "o")} AS due,
           CAST(julianday(?) - julianday(${dueDaySql(dueBy, "o")}) AS INTEGER) AS late
-        FROM ${openItemsOnSql("?")} o
+        FROM party_open_item o
         LEFT JOIN party_item_due d ON d.movement_id = o.movement_id AND d.deleted_at IS NULL),
       aged AS (
         SELECT account_id,
@@ -145,7 +144,7 @@ const debtorsReport = ({
         .join(", ")})${
         values["overdue_only"] === true ? " AND aged.overdue_days > 0" : ""
       }`,
-      params: [day, day],
+      params: [today()],
     };
   };
   return {

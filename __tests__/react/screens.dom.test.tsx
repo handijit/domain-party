@@ -271,7 +271,7 @@ describe("LedgerTable", () => {
     const { statement } = world();
     const onOpen = vi.fn();
     render(<LedgerTable statement={statement} onOpen={onOpen} />);
-    expect(screen.getAllByText("Tahsilat (Ters kayıt)").length).toBe(1);
+    expect(screen.getAllByText("Tahsilat iptali").length).toBe(1);
     expect(screen.getByText(/Devreden bakiye/)).toBeTruthy();
     const cell = screen.getByText("F-1");
     fireEvent.doubleClick(cell);

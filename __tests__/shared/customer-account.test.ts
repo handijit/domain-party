@@ -107,6 +107,44 @@ describe("the customer's statement", () => {
     ]);
   });
 
+  test("a collection or a payment taken back says so; the program's own name comes first", () => {
+    const back = (patch: Partial<AccountStatementRow>) =>
+      row({ isReversal: true, documentType: "treasury.movement", ...patch });
+    const statement = statementOf([
+      back({ kind: "collection", documentLabel: "TH-1" }),
+      back({ kind: "collection", documentLabel: "Tahsilat" }),
+      back({
+        kind: "payment",
+        debit: k(0),
+        credit: k(1),
+        documentLabel: "TD-1",
+      }),
+      back({ kind: "charge", documentLabel: "B-1" }),
+    ]);
+    const labels = (...args: Parameters<typeof buildCustomerStatement>) =>
+      buildCustomerStatement(...args).rows.map(({ number, label }) => [
+        number,
+        label,
+      ]);
+    expect(labels(statement)).toEqual([
+      ["TH-1", "Tahsilat iptali TH-1"],
+      ["Tahsilat iptali", "Tahsilat iptali"],
+      ["TD-1", "Ödeme iptali TD-1"],
+      ["B-1", "Borç B-1"],
+    ]);
+    const own = {
+      document: "collection",
+      documentId: "t1",
+      number: "TH-1",
+      label: "Kapora iadesi TH-1",
+    };
+    expect(
+      labels(statement, {
+        sources: new Map([["treasury.movement", () => own]]),
+      })
+    ).toEqual(Array(4).fill(["TH-1", "Kapora iadesi TH-1"]));
+  });
+
   test("documents stand where they were issued, inside the period only", () => {
     const { rows } = buildCustomerStatement(
       statementOf(

@@ -2,10 +2,11 @@ import { runReport } from "@handijitcom/report/sqlite";
 import { defineReport } from "@handijitcom/report";
 import { describe, expect, test } from "vitest";
 
-import { debtorsReport, openItemsOnSql } from "../../lib/index";
+import { buildCustomerStatement, openItemsOnSql } from "../../lib/index";
 import type { AccountId, SourceDebtInput } from "../../lib/index";
 import { createMemoryCashBridge } from "../../lib/testing";
 import { k, openStore, r, sourceId } from "../support/db";
+import { pastDebtors } from "../support/past-debtors";
 import { randomOf } from "../support/random";
 import { refusal } from "../support/refusals";
 
@@ -64,11 +65,9 @@ const world = () => {
       .all(day)
       .map((row): Record<string, unknown> => ({ ...row }));
   const report = (day: string, dueBy: "agreed" | "terms" = "terms") =>
-    runReport(
-      db,
-      defineReport(debtorsReport({ id: "debtors", dueBy, today: () => day })),
-      { limit: 200 }
-    ).rows.map(({ values }): Record<string, unknown> => ({
+    runReport(db, defineReport(pastDebtors(day, { dueBy })), {
+      limit: 200,
+    }).rows.map(({ values }): Record<string, unknown> => ({
       ...values,
       account_id: null,
       contact_id: null,
@@ -345,6 +344,26 @@ describe("a movement taken back on a later day (`reverse`), and written again (`
     ]);
     expect(w.statement()).toMatchObject({ closing: 1_200_000 });
     expect(w.ledger.rebuildBalances().fixed).toBe(0);
+  });
+
+  test("a collection cancelled later is told from its receipt on the statement", () => {
+    const w = world();
+    const { id } = w.ledger.post({
+      accountId: w.account,
+      date: "2026-12-01",
+      kind: "collection",
+      side: "credit",
+      reference: "TH-7",
+      amount: k(5_000),
+    });
+    w.ledger.reverse(id, { date: "2026-12-12" });
+    const { rows } = buildCustomerStatement(
+      w.ledger.accountStatement({ accountId: w.account })
+    );
+    expect(rows.map(({ date, label }) => [date, label])).toEqual([
+      ["2026-12-01", "Tahsilat TH-7"],
+      ["2026-12-12", "Tahsilat iptali TH-7"],
+    ]);
   });
 
   test("on its own day it never was: neither row shows", () => {

@@ -57,13 +57,16 @@ type CustomerStatementOptions = {
   texts?: PartyTexts;
 };
 
-/** A row no source names: the devir, a collection's receipt, or the movement's kind. */
+/** A row no source names: the devir, a collection's receipt or its cancelling, or the movement's kind. */
 const nameByKind = (
   row: AccountStatementRow,
   texts: PartyTexts
 ): StatementDocumentName => {
   const kind = movementKindLabel(row.kind, texts);
   const isNumbered = row.documentLabel !== kind;
+  const cancelled =
+    row.isReversal === true ? texts.cancelledKinds[row.kind] : undefined;
+  const words = cancelled ?? kind;
   return {
     document:
       row.kind === "opening"
@@ -74,11 +77,11 @@ const nameByKind = (
             ? "collection"
             : "movement",
     documentId: row.documentId,
-    number: row.kind === "opening" ? kind : row.documentLabel,
+    number: row.kind === "opening" || !isNumbered ? words : row.documentLabel,
     label:
       row.kind === "opening" || !isNumbered
-        ? kind
-        : `${kind} ${row.documentLabel}`,
+        ? words
+        : `${words} ${row.documentLabel}`,
   };
 };
 

@@ -21,7 +21,7 @@ const movementKindLabel = (
   texts: PartyTexts = PARTY_TEXTS
 ): string => texts.movementKinds[kind] ?? kind;
 
-/** A movement's line text: its kind, and "Ters kayıt" for a reversal. */
+/** A movement's line text: its kind; a reversal is "Tahsilat iptali", or the kind and "Ters kayıt". */
 const movementLabel = (
   movement: Movement,
   texts: PartyTexts = PARTY_TEXTS
@@ -29,7 +29,8 @@ const movementLabel = (
   const kind = movementKindLabel(movement.kind, texts);
   return movement.reversalOf === null
     ? kind
-    : `${kind} (${texts.statement.reversal})`;
+    : (texts.cancelledKinds[movement.kind] ??
+        `${kind} (${texts.statement.reversal})`);
 };
 
 /** A member role's name; a role the texts do not know is shown as written. */

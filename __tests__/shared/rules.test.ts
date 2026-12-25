@@ -138,6 +138,9 @@ describe("kinds and labels", () => {
     expect(movementLabel(movement({ reversalOf: "m0" as never }))).toBe(
       "Fatura (Ters kayıt)"
     );
+    expect(
+      movementLabel(movement({ kind: "payment", reversalOf: "m0" as never }))
+    ).toBe("Ödeme iptali");
     expect(memberRoleLabel("guarantor")).toBe("Kefil");
     expect(memberRoleLabel("coach")).toBe("coach");
     expect(linkKindLabel("corporate")).toBe("Kurumsal");

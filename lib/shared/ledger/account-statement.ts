@@ -69,6 +69,7 @@ const buildAccountStatement = ({
         movement.reference === ""
           ? movementKindLabel(movement.kind, texts)
           : movement.reference,
+      ...(movement.reversalOf === null ? {} : { isReversal: true as const }),
       debit: debit as Kurus,
       credit: credit as Kurus,
       runningBalance: balance as Kurus,

@@ -1,4 +1,4 @@
-import { defineReport } from "@handijitcom/report";
+import { defineReport, type ReportDefinition } from "@handijitcom/report";
 import { runReport } from "@handijitcom/report/sqlite";
 import { describe, expect, test } from "vitest";
 
@@ -6,6 +6,7 @@ import { debtorsReport, openItemsOnSql } from "../../lib/index";
 import type { AccountId, ContactId, MovementId } from "../../lib/index";
 import { createMemoryCashBridge } from "../../lib/testing";
 import { k, openStore, r } from "../support/db";
+import { pastDebtors } from "../support/past-debtors";
 import { randomOf } from "../support/random";
 
 // What was owed on a past day is what the books said that day: whatever was written, paid, matched
@@ -49,24 +50,20 @@ const world = () => {
     store.ledger.settle(accountId);
     return id;
   };
-  const report = (day: string) =>
-    runReport(
-      db,
-      defineReport(
-        debtorsReport({
-          id: "debtors",
-          dueBy: "terms",
-          currencies: ["TRY", "USD"],
-          today: () => day,
-        })
-      ),
-      { limit: 200 }
-    ).rows.map(({ values }) => values);
+  const OPTIONS = { dueBy: "terms", currencies: ["TRY", "USD"] } as const;
+  const rowsOf = (definition: ReportDefinition) =>
+    runReport(db, defineReport(definition), { limit: 200 }).rows.map(
+      ({ values }) => values
+    );
+  const report = (day: string) => rowsOf(pastDebtors(day, OPTIONS));
+  /** The report as programs show it: the stored open items. */
+  const reportNow = (day: string) =>
+    rowsOf(debtorsReport({ id: "debtors", ...OPTIONS, today: () => day }));
   const openOn = (day: string) =>
     db
       .prepare(`SELECT * FROM ${openItemsOnSql("?")} ORDER BY movement_id`)
       .all(day);
-  return { ...opened, go, card, post, report, openOn };
+  return { ...opened, go, card, post, report, reportNow, openOn };
 };
 
 describe("the debtors of a past day", () => {
@@ -237,7 +234,8 @@ describe("guard: a past day's report is the report of a file that ends there", (
           )
           .get()?.["n"]
       );
-      // On the last day the books are the stored open items, row by row.
+      // On the last day the books are the stored open items, row by row, and so is the report.
+      expect(books.reportNow(last)).toEqual(books.report(last));
       expect(books.openOn(last)).toEqual(
         books.db
           .prepare(

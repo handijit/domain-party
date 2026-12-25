@@ -82,7 +82,7 @@ describe("the statement document", () => {
     ).toEqual([
       ["Fatura", 161_940, null],
       ["Tahsilat", null, 100_000],
-      ["Tahsilat (Ters kayıt)", 100_000, null],
+      ["Tahsilat iptali", 100_000, null],
     ]);
     const { html, missing } = render(data);
     expect(missing).toEqual([]);

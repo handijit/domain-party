@@ -198,8 +198,8 @@ its ledger. It keeps no stock, prices or documents of its own; those packages na
   movement's `side`, `date`, `due_date` and `kind`: a report of open or late debts reads
   `party_open_item o` alone, its day from `dueDaySql(dueBy, "o")`, without joining the movements.
 - **A past day**: what was open at the end of a day is `openItemsOnSql(day)`, a table with the same columns; what
-  asks about a day reads it in place of `party_open_item`, never the stored rows with a day filter. `balance`,
-  `aging` and `debtorsReport` read it. A record cancelled with a day (`reverse(id, { date })`) and its matches stand
+  asks about a day reads it in place of `party_open_item`, never the stored rows with a day filter. `balance` and
+  `aging` read it; `debtorsReport` says today and reads `party_open_item`. A record cancelled with a day (`reverse(id, { date })`) and its matches stand
   until that day, and the statement shows both rows on their days; without one it never was. A debt written again in
   its place keeps its age with `countsFrom` (`post`). What is dated after the day is not in it.
 
@@ -393,8 +393,12 @@ deposit come from the host: this package imports neither the documents nor the t
 `statementTemplate` stays the balance confirmation (mutabakat) with due dates and rates.
 
 `debtorsReport({ id, currencies, dueBy, limits, today })` is Borçlular ve yaşlandırma for
-`@handijitcom/report`: how things stand today, no day is asked for. `today` is the program's own
-clock (default today in Turkey).
+`@handijitcom/report`: how things stand today, no day is asked for, with the rows of `ledger.debtors`.
+`today` is the program's own clock (default today in Turkey).
+
+A collection or payment cancelled on a later day is "Tahsilat iptali TH-…" / "Ödeme iptali …" on every statement
+(`PARTY_TEXTS.cancelledKinds`); its `accountStatement` row says `isReversal`. A name the program's own source
+gives comes first.
 
 ## Merging accounts
 
