@@ -1003,6 +1003,7 @@ const createContactStore = (
       const phone = (input.phone ?? "").trim();
       const values = {
         name,
+        name_key: uniqueKey(name),
         title: (input.title ?? "").trim(),
         phone,
         phone_e164: e164Of(phone),

@@ -28,7 +28,8 @@ const CANDIDATES = `(SELECT movement_id FROM party_open_item
  */
 const openItemsOnSql = (day: string, accounts?: string): string =>
   `(WITH asked AS (SELECT ${day} AS day)
-    SELECT * FROM (SELECT p.id AS movement_id, p.account_id, p.currency, p.side, p.date, p.due_date, p.kind,
+    SELECT * FROM (SELECT p.id AS movement_id, p.account_id, p.currency, p.side,
+        COALESCE(p.counts_from, p.date) AS date, p.due_date, p.kind,
         p.amount - COALESCE((SELECT SUM(al.amount) FROM party_allocation al
           LEFT JOIN party_allocation e ON e.id = al.reversed_by
           WHERE (al.debit_id = p.id OR al.credit_id = p.id) AND al.reversal_of IS NULL

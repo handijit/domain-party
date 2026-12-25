@@ -17,7 +17,16 @@ import type {
 } from "@handijitcom/domain-party";
 
 import type { ContactRecordService } from "./contact-record-service";
-import { type Clause, inClause, readPage, searchClauses } from "./record-list";
+import {
+  type Clause,
+  emailIs,
+  inClause,
+  MAX_FOUND,
+  nameIs,
+  phoneIs,
+  readPage,
+  searchClauses,
+} from "./record-list";
 import type { PartyStore } from "./store-types";
 
 const text = (value: unknown): string =>
@@ -47,7 +56,7 @@ type ContactPersonRecordServiceOptions = {
 const contactPersonRecordService = (
   party: PartyStore,
   { context, contacts, texts: overrides }: ContactPersonRecordServiceOptions
-): RecordService & Required<Pick<RecordService, "restore">> => {
+): RecordService & Required<Pick<RecordService, "find" | "restore">> => {
   const { db } = context;
   const texts = mergeTexts(PARTY_TEXTS, overrides);
   const FROM =
@@ -76,7 +85,25 @@ const contactPersonRecordService = (
       .map((id) => contacts.contactOf(id));
     return inClause("p.contact_id", ids) ?? { sql: "0", params: [] };
   };
+  const FINDS: Readonly<Record<string, (value: string) => Clause>> = {
+    name: nameIs("p"),
+    phone: phoneIs("p"),
+    email: emailIs("p"),
+  };
   return {
+    find: (field, value) => {
+      if (!Object.hasOwn(FINDS, field)) return undefined;
+      const { sql, params } = (FINDS[field] as (value: string) => Clause)(
+        value
+      );
+      return (
+        db
+          .prepare(
+            `SELECT p.id FROM ${FROM} WHERE ${LIVE} AND ${sql} ORDER BY p.id LIMIT ${String(MAX_FOUND)}`
+          )
+          .all(...params) as { id: string }[]
+      ).map(({ id }) => id);
+    },
     list: ({ search, filters, sort, offset, limit }) => {
       // Names have no sort key of their own in the table: the matching ones are put in Turkish order here.
       const { rows, total } = readPage<RecordServiceRow>(db, {

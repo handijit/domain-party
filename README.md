@@ -247,6 +247,12 @@ party.ledger.accountSummary(accountId); // { balance, openItems, oldestOpenDate,
 - **Taking a movement back** (`reverse`): what it had closed is open again and is settled at once with
   what else the account has open, so no host has to remember `settle`. A host that posts the movement
   again and matches it itself passes `{ settle: false }`.
+- **A change on a day of its own** (`reversedOn` of `setSourceDebt`, `setSourceDebts` and
+  `removeSourceDebt`): a changed amount, or the removal, is written on that day; the days before keep
+  what was owed. 10.000 of 25 November set to 14.000 on 3 December is 10.000 at the end of November
+  and 4.000 more on the 3rd, on the statement too. The debt keeps its age (`countsFrom`), its due date and its
+  payment day. A day before the debt's own is the debt's; without one the debt is as if it had always
+  been so, and so is another label.
 - **Opening balance** (`setOpeningBalance`): the account's devir (its source is the
   account, `party.account`), debit (önceki borcu) or credit, set again or removed at 0; `Devir` on
   the statement. After a merge the card that came over keeps its own row beside it, on its own day:
@@ -342,7 +348,7 @@ serviceRecordOps(CUSTOMER, customers, { track, transaction, batches });
   `city`, `phone`, the balance and overdue columns, `last_movement` and the extension's. The
   search also finds a phone by its last four digits, or as it is typed, whole or in part
   (`0532 555 44 33`, `0532 555`).
-- **`find(field, value)`** answers an import's match keys over the card's indexes; the engine's own
+- **`find(field, value)`** answers an import's match keys (name, code, person and tax number, phone, e-mail) over the card's indexes; the engine's own
   fields come with `extension.finds`.
 - **`kinds`** may share traits, as long as no two of them write the very same card.
 - **`undoInsert`** (an import's undo) reverses the devir and removes the card; with any other

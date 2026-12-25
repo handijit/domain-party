@@ -6,6 +6,22 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.22.0] - 2026-12-25
+
+### Added
+
+- `reversedOn` of `ledger.setSourceDebt`, `setSourceDebts` and `removeSourceDebt`: the day a changed amount or a
+  removal is written on. The days before keep what was owed, in `openItemsOnSql`, `debtorsReport`, `aging`, `balance` and
+  the customer's statement, which shows the difference on that day; the debt keeps its age (`Movement.countsFrom`), its due
+  date and its payment day. Without it nothing changes.
+- `contactRecordService(…).find` finds by e-mail, and `contactPersonRecordService(…).find` by name, phone and e-mail,
+  over their indexes: an import no longer reads the people to see who is there already.
+
+### Changed
+
+- Schema step 8: `party_movement.counts_from`, `party_contact_person.name_key` and the indexes of a person's name and
+  e-mail.
+
 ## [1.21.0] - 2026-12-25
 
 ### Added

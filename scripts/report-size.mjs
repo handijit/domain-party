@@ -8,7 +8,8 @@ import { brotliCompressSync, gzipSync } from "node:zlib";
 const BUDGETS = {
   // 1.21.0 measured 33_570: the open items of a past day are its own code.
   "build/index.mjs": 34_300,
-  "build/sqlite.mjs": 68_500,
+  // 1.22.0 measured 69_263: a debt changed on a day of its own and the finds of a person.
+  "build/sqlite.mjs": 70_600,
   "build/react.mjs": 8_500,
   "build/testing.mjs": 5_600,
   "build/styles.css": 1_300,

@@ -44,7 +44,11 @@ import { currencyLabelOf, minorUnitOf } from "@handijitcom/tr-codes";
 import {
   booleanClause,
   type Clause,
+  emailIs,
   inClause,
+  MAX_FOUND,
+  nameIs,
+  phoneIs,
   rangeClause,
   readPage,
   searchClauses,
@@ -207,9 +211,6 @@ const DUE_RULES: ReadonlySet<unknown> = new Set([
   "month-end-plus",
   "day-of-month",
 ]);
-
-/** The most records one value of a field finds. */
-const MAX_FOUND = 50;
 
 const quote = (value: string): string => `'${value.replace(/'/g, "''")}'`;
 const text = (value: unknown): string =>
@@ -578,10 +579,7 @@ const contactRecordService = (
     ...(isAll
       ? {}
       : {
-          name: (value) => ({
-            sql: "c.name_key = ?",
-            params: [uniqueKey(value)],
-          }),
+          name: nameIs("c"),
         }),
     code: (value) => ({ sql: "c.code_key = ?", params: [uniqueKey(value)] }),
     person_no: (value) => ({
@@ -592,10 +590,8 @@ const contactRecordService = (
       sql: "c.tax_number = ? AND c.tax_number <> ''",
       params: [value.trim()],
     }),
-    phone: (value) => ({
-      sql: "c.phone_e164 = ? AND c.phone_e164 <> ''",
-      params: [value.trim()],
-    }),
+    phone: phoneIs("c"),
+    email: emailIs("c"),
     ...extension?.finds,
   };
 

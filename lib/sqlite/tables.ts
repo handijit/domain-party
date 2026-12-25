@@ -126,6 +126,7 @@ const person = defineTable({
   columns: {
     contact_id: { type: "id", references: "party_contact" },
     name: { type: "text", specName: "ad_soyad" },
+    name_key: { type: "text" },
     title: { type: "text", specName: "gorev" },
     phone: { type: "text", specName: "telefon" },
     phone_e164: { type: "text" },
@@ -343,6 +344,7 @@ const movement = defineTable({
     },
     created_by: { type: "text", nullable: true, specName: "olusturan" },
     part_id: { type: "text", nullable: true },
+    counts_from: { type: "date", nullable: true },
   },
   description:
     "The ledger: movements written to an account, only ever added; a mistake is reversed.",

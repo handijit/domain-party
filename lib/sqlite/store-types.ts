@@ -452,7 +452,8 @@ type LedgerApi = LedgerService & {
    * Sets a source's whole debt on the account (E19, ORTAK §17): posted when missing, replaced
    * (reversal and a new movement, the payment day carried) when its amount, date, label or kind
    * changed, reversed at 0; then the account is settled oldest first, so a lowered debt's freed
-   * payment closes the next oldest debt. The same values again change nothing.
+   * payment closes the next oldest debt. The same values again change nothing. With `reversedOn` a
+   * changed amount is written on that day and the days before keep what was owed.
    */
   setSourceDebt: (input: SourceDebtInput) => SourceDebtResult;
   /**
@@ -467,7 +468,9 @@ type LedgerApi = LedgerService & {
    */
   sourceDebts: (key: SourceKey) => OpenDebt[];
   /** `setSourceDebt` at 0: the source was cancelled. */
-  removeSourceDebt: (key: SourceDebtKey) => SourceDebtResult;
+  removeSourceDebt: (
+    key: SourceDebtKey & Pick<SourceDebtInput, "reversedOn">
+  ) => SourceDebtResult;
   /**
    * The source's live movement on this account, or null. Of an account another was merged into it is
    * the first of its parts with the amounts of all; each part to pay is a row of `sourceDebts`.

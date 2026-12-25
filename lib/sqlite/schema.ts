@@ -9,6 +9,7 @@ import type {
   SqlConnection,
   Transaction,
 } from "@handijitcom/data/sqlite";
+import { uniqueKey } from "@handijitcom/data";
 
 import { PARTY_TABLES } from "./tables";
 
@@ -434,6 +435,32 @@ CREATE UNIQUE INDEX party_movement_source_idx
 `;
 
 /**
+ * The eighth step (version 8, 1.22.0): a person of a card is found by name and by e-mail over an
+ * index. `counts_from` is the day a source's debt counts from when it was set again on a later day
+ * (`reversedOn`): on the movement that took its place, and on the reversal of the one that stood
+ * until then, which the customer's statement shows as an entry of its own day.
+ */
+const partySchemaStep8: ModuleStep = (db) => {
+  db.exec(`
+ALTER TABLE party_movement ADD COLUMN counts_from TEXT;
+ALTER TABLE party_contact_person ADD COLUMN name_key TEXT NOT NULL DEFAULT '';
+`);
+  const write = db.prepare(
+    "UPDATE party_contact_person SET name_key = ? WHERE id = ?"
+  );
+  for (const { id, name } of db
+    .prepare("SELECT id, name FROM party_contact_person")
+    .all() as { id: string; name: string }[])
+    write.run(uniqueKey(name), id);
+  db.exec(`
+CREATE INDEX party_contact_person_name_idx ON party_contact_person (name_key)
+  WHERE deleted_at IS NULL;
+CREATE INDEX party_contact_person_email_idx ON party_contact_person (lower(email))
+  WHERE email <> '' AND deleted_at IS NULL;
+`);
+};
+
+/**
  * Every step, in order: step `n` takes the tables from version `n - 1` to `n`. An engine's
  * migration chain names these (or `PARTY_MODULE`), never one version's SQL alone, so that it
  * keeps up when a version is added.
@@ -446,6 +473,7 @@ const PARTY_SCHEMA_STEPS: readonly ModuleStep[] = Object.freeze([
   PARTY_SCHEMA_STEP_5_SQL,
   PARTY_SCHEMA_STEP_6_SQL,
   PARTY_SCHEMA_STEP_7_SQL,
+  partySchemaStep8,
 ]);
 
 /** The version this package's store expects. */

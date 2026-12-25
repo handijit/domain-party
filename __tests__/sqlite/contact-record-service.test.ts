@@ -157,6 +157,11 @@ test("finds a record by the card's own fields and by the engine's", () => {
   for (const field of ["person_no", "tax_number", "phone"])
     expect(w.service.find(field, "")).toEqual([]);
   expect(w.service.find("name", "IŞIK LTD")).toEqual([id]);
+  const mailed = w.add({ name: "Postalı", email: "Info@Ada.com" });
+  for (const email of ["info@ada.com", " İNFO@ADA.COM ", "Info@Ada.com"])
+    expect(w.service.find("email", email)).toEqual([mailed]);
+  for (const email of ["", "info@ada.co"])
+    expect(w.service.find("email", email)).toEqual([]);
   expect(w.service.find("notes", "x")).toBeUndefined();
 });
 
@@ -1156,6 +1161,51 @@ describe("a card's people and tags", () => {
     expect(
       refusal(() => addPerson({ account: "yok", name: "Ali" }))
     ).toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  test("a person is found by name, phone and e-mail over an index", () => {
+    const { persons, account, addPerson, add, service, db } = people();
+    const ece = addPerson({
+      account,
+      name: "Işık  Çınar",
+      phone: "0532 900 12 34",
+      email: "Isik@Ada.com",
+    });
+    addPerson({ account, name: "Başka" });
+    const other = add({ name: "Kapanan" });
+    addPerson({ account: other, name: "Işık Çınar", email: "x@y.com" });
+    for (const [field, value] of [
+      ["name", " ISIK çınar "],
+      ["phone", "+905329001234"],
+      ["email", "ISIK@ada.com"],
+    ] as const)
+      expect(persons.find(field, value)).toContain(ece);
+    expect(persons.find("name", "Işık Çınar")).toHaveLength(2);
+    // A card that is gone takes its people with it.
+    service.remove(
+      { id: other, version: service.get(other)?.version as number },
+      service.get(other) as RecordServiceRow
+    );
+    expect(persons.find("name", "Işık Çınar")).toEqual([ece]);
+    for (const field of ["phone", "email"])
+      expect(persons.find(field, "")).toEqual([]);
+    expect(persons.find("title", "x")).toBeUndefined();
+    for (const [clause, index] of [
+      ["name_key = 'X'", "party_contact_person_name_idx"],
+      [
+        "lower(email) IN ('a', 'b') AND email <> ''",
+        "party_contact_person_email_idx",
+      ],
+    ])
+      expect(
+        JSON.stringify(
+          db
+            .prepare(
+              `EXPLAIN QUERY PLAN SELECT id FROM party_contact_person WHERE deleted_at IS NULL AND ${clause as string}`
+            )
+            .all()
+        )
+      ).toContain(index);
   });
 
   test("one whose role ended stays; another goes and comes back", () => {

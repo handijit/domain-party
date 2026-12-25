@@ -81,6 +81,11 @@ type Movement = {
   reversalOf: MovementId | null;
   /** The movement that reversed this one, or null. */
   reversedBy: MovementId | null;
+  /**
+   * The day a source's debt counts from (its age), when it was set again on a later day
+   * (`SourceDebtInput.reversedOn`): `date` is then that later day. Left out otherwise.
+   */
+  countsFrom?: string;
   /** ISO 8601 UTC. */
   createdAt: string;
   /** The `access` user who posted it, or null. */
@@ -632,6 +637,12 @@ type SourceDebtInput = {
   kind?: string;
   /** The payment day (vade): a date sets it, null clears it, left out keeps it. */
   dueOn?: string | null;
+  /**
+   * The day a change of the amount (or its removal) is written on: what was owed on the days before
+   * stays as it was, and the debt keeps its age and its due date. Before the debt's own day it is
+   * that day. Default: the debt is set as if it had always been so.
+   */
+  reversedOn?: string;
   /** Required for an account in another currency, as `post` takes it. */
   rate?: Rate6;
   rateDate?: string | null;
@@ -826,7 +837,8 @@ type AccountStatementRow = {
 /**
  * The customer's statement (hesap dökümü): the live movements only (a debt set again shows its
  * current amount once; a reversed movement and its reversal are left out), in the account's
- * currency.
+ * currency. A debt changed on a day of its own (`reversedOn`) shows as it was, then the difference
+ * on that day.
  */
 type AccountStatement = {
   accountId: AccountId;

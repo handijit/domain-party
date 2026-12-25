@@ -71,11 +71,11 @@ describe("the schema", () => {
     const db = new DatabaseSync(":memory:");
     migrateDataTables(db);
     expect(partySchemaVersion(db)).toBe(0);
-    expect(migratePartySchema(db)).toEqual({ from: 0, to: 7 });
-    expect(migratePartySchema(db)).toEqual({ from: 7, to: 7 });
-    expect(PARTY_SCHEMA_STEPS).toHaveLength(7);
+    expect(migratePartySchema(db)).toEqual({ from: 0, to: 8 });
+    expect(migratePartySchema(db)).toEqual({ from: 8, to: 8 });
+    expect(PARTY_SCHEMA_STEPS).toHaveLength(8);
     expect(PARTY_SCHEMA_STEPS[0]).toBe(PARTY_SCHEMA_SQL);
-    expect(PARTY_SCHEMA_VERSION).toBe(7);
+    expect(PARTY_SCHEMA_VERSION).toBe(8);
     db.exec(
       `INSERT INTO party_contact (id, version, created_at, updated_at, kind, code, code_key, name)
        VALUES ('0193a3c4-7e21-7a3b-9c4d-000000000001', 1, '2026-01-01T00:00:00.000Z',
@@ -123,7 +123,7 @@ describe("the schema", () => {
        VALUES ('0193a3c4-7e21-7a3b-9c4d-000000000001', 1, '2026-01-01T00:00:00.000Z',
          '2026-01-01T00:00:00.000Z', 'customer', 'C1', 'c1', 'Ada')`
     );
-    expect(migratePartySchema(db)).toEqual({ from: 1, to: 7 });
+    expect(migratePartySchema(db)).toEqual({ from: 1, to: 8 });
     expect(
       db
         .prepare("SELECT name, preferred_channel, source FROM party_contact")
@@ -133,6 +133,22 @@ describe("the schema", () => {
       db.exec("UPDATE party_contact SET preferred_channel = 'fax'")
     ).toThrow(/CHECK/);
   });
+});
+
+test("a 1.21 file (version 7) finds the people it has by name", () => {
+  const db = new DatabaseSync(":memory:");
+  migrateDataTables(db);
+  migrateModule(db, { name: "party", steps: PARTY_SCHEMA_STEPS.slice(0, 7) });
+  db.exec(
+    `INSERT INTO party_contact (id, version, created_at, updated_at, kind, code, code_key, name)
+     VALUES ('0193a3c4-7e21-7a3b-9c4d-000000000001', 1, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', 'customer', 'C1', 'C1', 'Ada');
+     INSERT INTO party_contact_person (id, version, created_at, updated_at, contact_id, name)
+     VALUES ('0193a3c4-7e21-7a3b-9c4d-000000000002', 1, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', '0193a3c4-7e21-7a3b-9c4d-000000000001', 'Işık  Çınar')`
+  );
+  expect(migratePartySchema(db)).toEqual({ from: 7, to: 8 });
+  expect(db.prepare("SELECT name_key FROM party_contact_person").get()).toEqual(
+    { name_key: "ISIK CINAR" }
+  );
 });
 
 describe("the person card", () => {

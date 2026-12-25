@@ -179,6 +179,7 @@ type MovementRow = {
   origin: Movement["origin"];
   reversal_of: string | null;
   reversed_by: string | null;
+  counts_from: string | null;
   created_at: string;
   created_by: string | null;
 };
@@ -201,7 +202,7 @@ type AllocationRow = {
 const MOVEMENT_SELECT = `SELECT m.id, m.account_id, a.contact_id, m.date, m.due_date, m.kind, m.side,
   m.amount, m.currency, m.rate, m.rate_date, m.amount_base, COALESCE(o.open_amount, 0) AS open_amount,
   m.source_type, m.source_id, m.reference, m.description, m.origin, m.reversal_of, m.reversed_by,
-  m.created_at, m.created_by
+  m.counts_from, m.created_at, m.created_by
 FROM party_movement m
 JOIN party_account a ON a.id = m.account_id
 LEFT JOIN party_open_item o ON o.movement_id = m.id`;
@@ -410,6 +411,7 @@ const toMovement = (row: MovementRow): Movement => ({
   origin: row.origin,
   reversalOf: row.reversal_of,
   reversedBy: row.reversed_by,
+  ...(row.counts_from === null ? {} : { countsFrom: row.counts_from }),
   createdAt: row.created_at,
   createdBy: row.created_by,
 });

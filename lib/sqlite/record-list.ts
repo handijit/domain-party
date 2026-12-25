@@ -1,4 +1,4 @@
-import { searchWords } from "@handijitcom/data";
+import { searchWords, uniqueKey } from "@handijitcom/data";
 import type { SqlConnection, SqlValue } from "@handijitcom/data/sqlite";
 
 /** A piece of a WHERE clause and its parameters. */
@@ -151,5 +151,34 @@ const readPage = <R extends { id: string }>(
   return { total, rows: ids.map((id) => byId.get(id) as R) };
 };
 
+/** The most records an import's match key answers. */
+const MAX_FOUND = 50;
+
+/** What a card and a person of a card are found by, over their own indexes (`row`: the alias). */
+type FindBy = (row: string) => (value: string) => Clause;
+const nameIs: FindBy = (row) => (value) => ({
+  sql: `${row}.name_key = ?`,
+  params: [uniqueKey(value)],
+});
+const phoneIs: FindBy = (row) => (value) => ({
+  sql: `${row}.phone_e164 = ? AND ${row}.phone_e164 <> ''`,
+  params: [value.trim()],
+});
+/** An e-mail as it is written, or as its unique key: "INFO@X" and "İnfo@x" are "info@x". */
+const emailIs: FindBy = (row) => (value) => ({
+  sql: `lower(${row}.email) IN (?, ?) AND ${row}.email <> ''`,
+  params: [uniqueKey(value).toLowerCase(), value.trim().toLowerCase()],
+});
+
 export type { Clause };
-export { booleanClause, inClause, rangeClause, readPage, searchClauses };
+export {
+  booleanClause,
+  emailIs,
+  inClause,
+  MAX_FOUND,
+  nameIs,
+  phoneIs,
+  rangeClause,
+  readPage,
+  searchClauses,
+};

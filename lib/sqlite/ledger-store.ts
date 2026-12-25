@@ -143,6 +143,8 @@ export type Prepared = {
   sourceId: string | null;
   reference: string;
   description: string;
+  /** The day a debt set again on a later day counts from; also on the reversal it left. */
+  countsFrom?: string | null;
 };
 
 /** A row of `party_payment_stat`: the figures in tenths of a day. */
@@ -261,7 +263,7 @@ const createLedgerStore = (
         movement.currency,
         open,
         movement.side,
-        movement.date,
+        movement.countsFrom ?? movement.date,
         movement.dueDate,
         movement.kind
       );
@@ -398,6 +400,7 @@ const createLedgerStore = (
       origin,
       reversal_of: reversalOf,
       reversed_by: null,
+      counts_from: movement.countsFrom ?? null,
       created_by: ctx.actor(),
     });
     addToBalance(
@@ -570,7 +573,8 @@ const createLedgerStore = (
   // A reversal: the opposite movement, the original's allocations taken back first.
   const reverseMovement = (
     original: Movement,
-    options: ReverseOptions
+    options: ReverseOptions,
+    countsFrom: string | null = null
   ): Movement => {
     // Cancelled on a day of its own, it was matched until that day.
     for (const row of liveAllocationRows(original.id))
@@ -591,6 +595,7 @@ const createLedgerStore = (
         sourceId: original.sourceId,
         reference: original.reference,
         description: (options.reason ?? original.description).trim(),
+        countsFrom,
       },
       "reversal",
       original.id
@@ -1739,7 +1744,7 @@ const createLedgerStore = (
           `SELECT m.id AS movement_id, m.account_id, m.currency, m.amount - COALESCE((SELECT SUM(al.amount)
              FROM party_allocation al WHERE (al.debit_id = m.id OR al.credit_id = m.id)
                AND al.reversal_of IS NULL AND al.reversed_by IS NULL), 0) AS open_amount,
-             m.side, m.date, m.due_date, m.kind
+             m.side, COALESCE(m.counts_from, m.date) AS date, m.due_date, m.kind
            FROM party_movement m
            WHERE m.reversal_of IS NULL AND m.reversed_by IS NULL AND m.amount > 0
              AND ${inScope("m.account_id")}`,

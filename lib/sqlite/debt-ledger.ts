@@ -58,7 +58,11 @@ type DebtCore = {
   checkSource: (sourceType: string | null, sourceId: string | null) => void;
   prepare: (input: PostingInput) => Prepared;
   insert: (movement: Prepared, origin: MovementOrigin) => Movement;
-  reverseMovement: (original: Movement, options: ReverseOptions) => Movement;
+  reverseMovement: (
+    original: Movement,
+    options: ReverseOptions,
+    countsFrom?: string | null
+  ) => Movement;
   allocate: (
     debitId: MovementId,
     creditId: MovementId,
@@ -73,11 +77,58 @@ const POSTED_AT = `COALESCE((SELECT MIN(f.created_at) FROM party_movement f
     WHERE f.source_type = m.source_type AND f.source_id = m.source_id
       AND f.account_id = m.account_id AND f.reversal_of IS NULL), m.created_at)`;
 /**
- * A movement's age: its date, then when its source first wrote a movement to the account (a debt
+ * A movement's age: its date (the day a debt set again on a later day counts from), then when its source first wrote a movement to the account (a debt
  * set again keeps its place among the oldest), then its id.
  */
-const BY_AGE = `m.date, ${POSTED_AT}, m.id`;
+const BY_AGE = `COALESCE(m.counts_from, m.date), ${POSTED_AT}, m.id`;
 const LIVE = "m.reversal_of IS NULL AND m.reversed_by IS NULL";
+/**
+ * What the statement shows: the live movements, and a debt that stood until a day of its own with
+ * the reversal of that day.
+ */
+const SHOWN = `CASE WHEN m.reversal_of IS NOT NULL THEN m.counts_from IS NOT NULL
+    WHEN m.reversed_by IS NULL THEN 1
+    ELSE EXISTS (SELECT 1 FROM party_movement k
+      WHERE k.id = m.reversed_by AND k.counts_from IS NOT NULL) END`;
+/** The day a debt counts from: its own, or the first one's when it was set again later. */
+const startOf = ({ countsFrom, date }: Movement): string => countsFrom ?? date;
+const signed = ({ amount, side }: Movement): number =>
+  side === "debit" ? amount : -amount;
+
+/**
+ * A debt taken back on a day and set again on it is one row: the difference, on the movement that
+ * took its place.
+ */
+const netByDay = (movements: readonly Movement[]): Movement[] => {
+  const keyOf = (movement: Movement): string =>
+    `${movement.date} ${movement.sourceType ?? ""} ${movement.sourceId ?? movement.id}`;
+  const taken = new Map<string, number>();
+  const replaced = new Set<string>();
+  for (const movement of movements)
+    if (movement.reversalOf !== null) {
+      const key = keyOf(movement);
+      taken.set(key, (taken.get(key) ?? 0) + signed(movement));
+    }
+  if (taken.size === 0) return [...movements];
+  for (const movement of movements)
+    if (movement.reversalOf === null && taken.has(keyOf(movement)))
+      replaced.add(keyOf(movement));
+  return movements.flatMap((movement) => {
+    const key = keyOf(movement);
+    if (!replaced.has(key)) return [movement];
+    if (movement.reversalOf !== null) return [];
+    const net = signed(movement) + (taken.get(key) as number);
+    return net === 0
+      ? []
+      : [
+          {
+            ...movement,
+            side: net < 0 ? ("credit" as const) : ("debit" as const),
+            amount: Math.abs(net) as Kurus,
+          },
+        ];
+  });
+};
 const WITH_DUE = `${MOVEMENT_SELECT.replace(
   "SELECT ",
   "SELECT d.due_on AS due_on, d.version AS due_version, "
@@ -164,6 +215,7 @@ type DebtSpec = {
   dueOn: string | null | undefined;
   rate: Rate6 | undefined;
   rateDate: string | null | undefined;
+  reversedOn: string | undefined;
 };
 
 /**
@@ -396,7 +448,7 @@ const createDebtLedger = (
           movement.openAmount === 0
         )
           throw partyError(texts, "dueNotOpen");
-        checkDueOn(dueOn, movement.date);
+        checkDueOn(dueOn, startOf(movement));
       }
       writeDue(movement, dueOn, version);
       return toOpenDebt(
@@ -424,7 +476,7 @@ const createDebtLedger = (
   const sameAs = (movement: Movement, prepared: Prepared): boolean =>
     movement.kind === prepared.kind &&
     movement.side === prepared.side &&
-    movement.date === prepared.date &&
+    startOf(movement) === prepared.date &&
     movement.amount === prepared.amount &&
     movement.amountBase === prepared.amountBase &&
     movement.rate === prepared.rate &&
@@ -439,7 +491,7 @@ const createDebtLedger = (
   ): boolean =>
     whole.amount === prepared.amount &&
     whole.side === prepared.side &&
-    whole.date === prepared.date &&
+    startOf(whole) === prepared.date &&
     whole.reference === prepared.reference &&
     whole.description === prepared.description &&
     (rate === undefined || whole.rate === rate);
@@ -454,6 +506,33 @@ const createDebtLedger = (
     date: movement.date,
   });
 
+  /** The day a movement stands until, when it is not taken back as if it never was. */
+  const keptUntil = (
+    { date }: Movement,
+    reversedOn: string | undefined
+  ): string | null =>
+    reversedOn !== undefined && reversedOn > date ? reversedOn : null;
+
+  const takeBack = (row: Movement, until: string | null): void => {
+    if (until === null) core.reverseMovement(row, {});
+    else core.reverseMovement(row, { date: until }, startOf(row));
+  };
+
+  /**
+   * The first day a debt set now can be written on: no earlier than the day its source's last one
+   * stood until, or the days before would count both.
+   */
+  const freeFrom = ({ accountId, sourceId, sourceType }: DebtSpec) =>
+    (
+      get<{ day: string | null }>(
+        `SELECT MAX(date) AS day FROM party_movement WHERE source_type = ? AND source_id = ?
+           AND account_id = ? AND reversal_of IS NOT NULL AND counts_from IS NOT NULL`,
+        sourceType,
+        sourceId,
+        accountId
+      ) as { day: string | null }
+    ).day;
+
   const upsert = (spec: DebtSpec): SourceDebtResult =>
     ctx.transaction(() => {
       core.checkSource(spec.sourceType, spec.sourceId);
@@ -463,6 +542,8 @@ const createDebtLedger = (
         issues.push({ field: "date", message: errors.dateInvalid });
       if (!(Number.isSafeInteger(spec.amount) && spec.amount >= 0))
         issues.push({ field: "amount", message: errors.debtAmountInvalid });
+      if (spec.reversedOn !== undefined && !isCalendarDate(spec.reversedOn))
+        issues.push({ field: "reversedOn", message: errors.dateInvalid });
       if (issues.length > 0) throw invalid(issues);
       if (typeof spec.dueOn === "string") checkDueOn(spec.dueOn, spec.date);
       const rows = liveOf(spec.sourceType, spec.sourceId, account.id);
@@ -478,9 +559,11 @@ const createDebtLedger = (
             allocations: [],
           };
         for (const row of rows) {
+          const until = keptUntil(row, spec.reversedOn);
           const due = dueRowOf(row.id);
-          if (due !== undefined) stores.itemDue.remove(due.id, due.version);
-          core.reverseMovement(row, {});
+          if (due !== undefined && until === null)
+            stores.itemDue.remove(due.id, due.version);
+          takeBack(row, until);
         }
         const allocations = settleAccount(account.id);
         tell(
@@ -529,16 +612,51 @@ const createDebtLedger = (
           allocations: [],
         };
       }
-      // Of several parts the earliest payment day goes on.
+      // Another label is no change of what was owed: it is written as if it had always been so.
+      const isOwedSame =
+        current !== null &&
+        current.amount === prepared.amount &&
+        current.amountBase === prepared.amountBase &&
+        startOf(current) === prepared.date;
+      const reversedOn = isOwedSame ? undefined : spec.reversedOn;
+      const free = freeFrom(spec);
+      const date = [
+        prepared.date,
+        free ?? "",
+        (current === null && free === null ? undefined : reversedOn) ?? "",
+      ].reduce((late, day) => (day > late ? day : late));
+      const isLater = date > prepared.date;
+      // Of several parts the earliest payment day goes on; one that stood until a day keeps its own.
       const [carried, ...others] = rows
-        .map(({ id }) => dueRowOf(id))
-        .filter((due) => due !== undefined)
+        .flatMap((row) => {
+          const due = dueRowOf(row.id);
+          const isKept = keptUntil(row, reversedOn) !== null;
+          return due === undefined ? [] : [{ ...due, isKept }];
+        })
         .sort((a, b) => a.due_on.localeCompare(b.due_on));
-      for (const due of others) stores.itemDue.remove(due.id, due.version);
-      for (const row of rows) core.reverseMovement(row, {});
-      const inserted = core.insert(prepared, spec.origin);
+      for (const due of others)
+        if (!due.isKept) stores.itemDue.remove(due.id, due.version);
+      for (const row of rows) takeBack(row, keptUntil(row, reversedOn));
+      const inserted = core.insert(
+        {
+          ...prepared,
+          date,
+          countsFrom: isLater ? prepared.date : null,
+          // The due date is the first debt's.
+          ...(isLater && current !== null && startOf(current) === prepared.date
+            ? { dueDate: current.dueDate }
+            : {}),
+        },
+        spec.origin
+      );
       // An opening credit has no payment day: the one its debt had goes with it.
-      if (carried !== undefined && spec.side === "credit")
+      if (carried?.isKept === true)
+        stores.itemDue.insert({
+          movement_id: inserted.id,
+          account_id: inserted.accountId,
+          due_on: carried.due_on,
+        });
+      else if (carried !== undefined && spec.side === "credit")
         stores.itemDue.remove(carried.id, carried.version);
       else if (carried !== undefined)
         stores.itemDue.update(carried.id, carried.version, {
@@ -589,6 +707,7 @@ const createDebtLedger = (
       dueOn: input.dueOn,
       rate: input.rate,
       rateDate: input.rateDate,
+      reversedOn: input.reversedOn,
     });
 
   const sourceDebts = ({ sourceType, sourceId }: SourceKey): OpenDebt[] => {
@@ -626,7 +745,7 @@ const createDebtLedger = (
       );
     });
 
-  const removeSourceDebt = (key: SourceDebtKey): SourceDebtResult =>
+  const removeSourceDebt: DebtLedger["removeSourceDebt"] = (key) =>
     ctx.transaction(() => {
       const current = findSourceDebt(key);
       return setSourceDebt({
@@ -669,6 +788,7 @@ const createDebtLedger = (
       dueOn: input.dueOn,
       rate: input.rate,
       rateDate: input.rateDate,
+      reversedOn: undefined,
     });
   };
 
@@ -700,7 +820,8 @@ const createDebtLedger = (
         (sum, debt) => sum + debt.movement.openAmount,
         0
       ) as Kurus,
-      oldestOpenDate: debts[0]?.movement.date ?? null,
+      oldestOpenDate:
+        debts[0] === undefined ? null : startOf(debts[0].movement),
       dueDate,
       overdueDays: overdueDaysOf(dueDate, dayOf("today", today)),
     };
@@ -880,16 +1001,16 @@ const createDebtLedger = (
         : (
             get<{ total: number }>(
               `SELECT COALESCE(SUM(CASE m.side WHEN 'debit' THEN m.amount ELSE -m.amount END), 0) AS total
-               FROM party_movement m WHERE m.account_id = ? AND ${LIVE} AND m.date < ?`,
+               FROM party_movement m WHERE m.account_id = ? AND ${SHOWN} AND m.date < ?`,
               account.id,
               from
             ) as { total: number }
           ).total;
     const rows = all<MovementRow & { posted_at: string }>(
       `${MOVEMENT_SELECT.replace("SELECT ", `SELECT ${POSTED_AT} AS posted_at, `)}
-       WHERE m.account_id = ? AND ${LIVE} AND m.amount > 0
+       WHERE m.account_id = ? AND ${SHOWN} AND m.amount > 0
          AND (? IS NULL OR m.date >= ?) AND (? IS NULL OR m.date <= ?)
-       ORDER BY ${BY_AGE}`,
+       ORDER BY m.date, ${POSTED_AT}, m.id`,
       account.id,
       from ?? null,
       from ?? null,
@@ -902,7 +1023,7 @@ const createDebtLedger = (
       from: from ?? null,
       to: to ?? null,
       opening: opening as Kurus,
-      movements: rows.map(toMovement),
+      movements: netByDay(rows.map(toMovement)),
       postedAt: new Map(rows.map((row) => [row.id, row.posted_at])),
       texts,
     });
