@@ -6,6 +6,13 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.25.1] - 2026-12-26
+
+### Fixed
+
+- A list of people (`contactRecordService` keyed by contact) found each one's last movement by reading every movement
+  they have. It stops at the newest one now: of 20,000 people the first search reads half the pages.
+
 ## [1.25.0] - 2026-12-26
 
 ### Added

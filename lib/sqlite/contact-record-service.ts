@@ -401,10 +401,12 @@ const contactRecordService = (
       WHERE ${scopeSql(codes)} AND ${duePartsSql(dueBy).day} < ${quote(today())}), 0)`;
   const openingSql = (side: "debit" | "credit", code: string): string =>
     openingBalanceSql(byContact ? mainSql("c.id", [code]) : "a.id", side);
-  const LAST_MOVEMENT = `(SELECT MAX(m.date) FROM party_account pa
-    JOIN party_movement m ON m.account_id = pa.id
-    WHERE ${scopeSql(currencies)} AND m.amount > 0
-      AND m.reversal_of IS NULL AND m.reversed_by IS NULL)`;
+  // Newest first of each account, so it stops at the first live one: `MAX(m.date)` read them all.
+  const LAST_MOVEMENT = `(SELECT MAX((SELECT m.date FROM party_movement m
+      WHERE m.account_id = pa.id AND m.amount > 0
+        AND m.reversal_of IS NULL AND m.reversed_by IS NULL
+      ORDER BY m.date DESC LIMIT 1))
+    FROM party_account pa WHERE ${scopeSql(currencies)})`;
   /** Whether any of the row's accounts is so. */
   const anyAccount = (condition: string): string =>
     `EXISTS (SELECT 1 FROM party_account pa

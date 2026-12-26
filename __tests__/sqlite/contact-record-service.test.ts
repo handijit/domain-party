@@ -625,6 +625,40 @@ describe("the list", () => {
     expect(names({ search: "0533 999 99 99" })).toEqual([]);
   });
 
+  // Guard: a list of people found the day of the last movement by reading every movement they have.
+  test("finds the last movement without reading those before it", () => {
+    const { add, data, row, store } = open({ keyedBy: "contact" });
+    const post = (id: string, date: string, amount = 100) =>
+      store.ledger.post({
+        accountId: row(id)["account_id"] as AccountId,
+        date,
+        kind: "collection",
+        side: "credit",
+        amount: k(amount),
+      });
+    const [few, many] = [add({ name: "Az" }), add({ name: "Çok" })] as const;
+    for (const id of [few, many]) {
+      post(id, "2026-01-05");
+      expect(row(id)["last_movement"]).toBe("2026-01-05");
+      // The one taken back since is not the last.
+      store.ledger.reverse(post(id, "2026-03-01").id);
+      expect(row(id)["last_movement"]).toBe("2026-01-05");
+    }
+    data.transaction(() => {
+      for (let n = 0; n < 30_000; n += 1) post(many, "2026-02-01");
+    });
+    const timed = (id: string): number => {
+      const started = performance.now();
+      for (let n = 0; n < 50; n += 1)
+        expect(row(id)["last_movement"]).not.toBeNull();
+      return performance.now() - started;
+    };
+    timed(few);
+    const fewTook = timed(few);
+    expect(row(many)["last_movement"]).toBe("2026-02-01");
+    expect(timed(many)).toBeLessThan(fewTook * 5 + 25);
+  }, 60_000);
+
   test("counts late only the parts of a debt past their days", () => {
     const { add, names, row, store } = open();
     const id = add({ name: "Taksitli" });
