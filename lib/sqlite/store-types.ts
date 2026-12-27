@@ -149,7 +149,9 @@ type ContactsApi = {
   detail: (id: ContactId) => ContactDetail | null;
   /**
    * Creates or updates a card (`version` required with `id`); a new card gets an account in its
-   * currency unless `openAccount` is false. Throws `PartyError` `INVALID` with the fields, or
+   * currency unless `openAccount` is false. A new name goes to the card's own accounts called as
+   * the card was ("Ada", "Ada USD"), in the same transaction; an account with a name of its own, a
+   * family's, a household's and a unit's keep theirs. Throws `PartyError` `INVALID` with the fields, or
    * data's `VERSION_CONFLICT` when the card changed meanwhile.
    */
   save: (input: ContactInput) => Contact;
@@ -343,7 +345,8 @@ type AccountsApi = {
   ensure: (contactId: ContactId, currency?: string) => Account;
   /**
    * Opens or changes an account (`version` required with `id`). The contact cannot change, nor
-   * the currency once the account has a movement.
+   * the currency once the account has a movement. A `version` read before the card was renamed is
+   * taken when the name is all that changed since, and the old name with it is not written back.
    */
   save: (input: AccountInput) => Account;
   /** Soft-deletes an account without movements (`CONFLICT` otherwise). */
@@ -360,6 +363,13 @@ type AccountsApi = {
    * (`BLOCKED`) once it has any other movement.
    */
   undoInsert: (id: AccountId, version: number) => void;
+  /**
+   * Calls every live own account as its card is ("Ada", "Ada USD") and answers how many it
+   * changed: for a file an earlier version left with the old names of renamed cards. Never run by
+   * itself, and only for a host that has no way to name an account: it writes over a name given on
+   * purpose. A family's, a household's and a unit's account keep theirs. Run again it writes nothing.
+   */
+  alignNames: () => number;
   /**
    * Merges two accounts of one contact in one currency: the ledger, the payment days and the
    * members move to the account that stays (its terms stay too), where the two hold the same

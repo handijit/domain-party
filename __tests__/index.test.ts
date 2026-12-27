@@ -22,6 +22,8 @@ const PURE_EXPORTS = [
   "contactFilters",
   "contactMoneyField",
   "debtorsReport",
+  "defaultAccountName",
+  "followedAccountName",
   "arrangeDueParts",
   "duePartsSql",
   "fitDueParts",

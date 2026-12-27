@@ -1,5 +1,7 @@
 import {
   COMMON_COLUMNS_SQL,
+  createDataContext,
+  createStore,
   migrateModule,
   moduleSchemaVersion,
   SEARCH_COLUMN_SQL,
@@ -11,6 +13,7 @@ import type {
 } from "@handijitcom/data/sqlite";
 import { uniqueKey } from "@handijitcom/data";
 
+import { createAccountNames } from "./account-name";
 import { PARTY_TABLES } from "./tables";
 
 const CURRENCY_CHECK = "CHECK (length(currency) BETWEEN 3 AND 8)";
@@ -522,6 +525,29 @@ END;
 `;
 
 /**
+ * The twelfth step (version 12, 1.25.2): the tables stay as they are. An earlier version renamed a
+ * card and left its accounts with the old name; those the journal proves are called as the card is.
+ */
+const partySchemaStep12: ModuleStep = (db) => {
+  // A file with no account called apart (a new one) is not given a node or a clock for it.
+  if (
+    db
+      .prepare(
+        `SELECT 1 AS found FROM party_account a JOIN party_contact c ON c.id = a.contact_id
+          WHERE a.name <> c.name LIMIT 1`
+      )
+      .get() === undefined
+  )
+    return;
+  const data = createDataContext(db);
+  createAccountNames({
+    data,
+    all: <T>(sql: string) => db.prepare(sql).all() as T[],
+    stores: { account: createStore(data, PARTY_TABLES.account) },
+  }).repair();
+};
+
+/**
  * Every step, in order: step `n` takes the tables from version `n - 1` to `n`. An engine's
  * migration chain names these (or `PARTY_MODULE`), never one version's SQL alone, so that it
  * keeps up when a version is added.
@@ -538,6 +564,7 @@ const PARTY_SCHEMA_STEPS: readonly ModuleStep[] = Object.freeze([
   PARTY_SCHEMA_STEP_9_SQL,
   PARTY_SCHEMA_STEP_10_SQL,
   PARTY_SCHEMA_STEP_11_SQL,
+  partySchemaStep12,
 ]);
 
 /** The version this package's store expects. */

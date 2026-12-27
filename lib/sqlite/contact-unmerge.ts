@@ -10,6 +10,7 @@ import type {
   ContactUnmergeResult,
 } from "@handijitcom/domain-party";
 
+import type { AccountNames } from "./account-name";
 import type { StoreContext } from "./context";
 import type { LedgerStore } from "./ledger-store";
 import type { Readers } from "./readers";
@@ -91,6 +92,7 @@ const createContactUnmerge = (
   ctx: StoreContext,
   { requireContact }: Readers,
   { ledger, core }: LedgerStore,
+  names: AccountNames,
   /** Refuses when another live card holds what the card that comes back had (its code, its tax number). */
   requireFree: (id: ContactId) => void
 ): ((input: ContactUnmergeInput) => ContactUnmergeResult) => {
@@ -260,6 +262,16 @@ const createContactUnmerge = (
       );
 
       requireFree(mergeId);
+      const kept = requireContact(keepId);
+      for (const id of new Set(
+        entries
+          .filter(
+            ({ changes, table }) =>
+              table === "party_account" && Object.hasOwn(changes, "contact_id")
+          )
+          .map(({ rowId }) => rowId as AccountId)
+      ))
+        names.unfollow(id, kept, span.last);
       for (const entry of derived.toReversed()) putBack(entry, reason);
 
       // The matches the merge made.

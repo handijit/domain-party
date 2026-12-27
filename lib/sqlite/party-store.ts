@@ -3,6 +3,7 @@ import type { DataContext } from "@handijitcom/data/sqlite";
 import { partyError } from "@handijitcom/domain-party";
 
 import { createAccountMerge } from "./account-merge";
+import { createAccountNames } from "./account-name";
 import { createAccountStore } from "./account-store";
 import { type PartyStoreOptions, createContext } from "./context";
 import { createContactStore } from "./contact-store";
@@ -31,11 +32,12 @@ const createPartyStore = (
   const ctx = createContext(context, options);
   const readers = createReaders(ctx);
   const ledgers = createLedgerStore(ctx, readers);
+  const names = createAccountNames(ctx);
   const {
     accounts: base,
     members,
     dropAccount,
-  } = createAccountStore(ctx, readers);
+  } = createAccountStore(ctx, readers, names);
   const clearOpening = createOpeningUndo(ctx, ledgers.ledger);
   const accounts: AccountsApi = {
     ...base,
@@ -57,6 +59,7 @@ const createPartyStore = (
       dropAccount,
       clearOpening,
       ledgers,
+      names,
     }),
     addresses,
     links,

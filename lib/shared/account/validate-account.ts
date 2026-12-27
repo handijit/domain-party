@@ -1,5 +1,5 @@
 import { fillText } from "@handijitcom/app-kit";
-import { currencyLabelOf, isCurrencyCode } from "@handijitcom/tr-codes";
+import { isCurrencyCode } from "@handijitcom/tr-codes";
 
 import type {
   Account,
@@ -15,6 +15,7 @@ import { ACCOUNT_KINDS } from "../contact/person-fields";
 import type { FieldIssue } from "../errors/party-error";
 import { isValidDueRule } from "../ledger/due-date";
 import { PARTY_TEXTS, type PartyTexts } from "../texts/party.texts";
+import { ACCOUNT_FIELD_LIMITS, defaultAccountName } from "./account-name";
 
 /** An account's fields as `validateAccount` settles them, before the store gives it an id. */
 type AccountFields = {
@@ -39,9 +40,6 @@ type ValidateAccountOptions = {
   /** Default `PARTY_TEXTS`. */
   texts?: PartyTexts;
 };
-
-/** The longest an account's code and name may be. */
-const ACCOUNT_FIELD_LIMITS = { code: 40, name: 200 } as const;
 
 /**
  * Settles an account input against its saved version and its contact's defaults (data contract
@@ -80,11 +78,7 @@ const validateAccount = (
   if (codeText !== null) tooLong("code", codeText);
   const givenName = (input.name ?? existing?.name ?? "").trim();
   const name =
-    givenName !== ""
-      ? givenName
-      : currency === "TRY"
-        ? contact.name
-        : `${contact.name} ${currencyLabelOf(currency)}`;
+    givenName !== "" ? givenName : defaultAccountName(contact.name, currency);
   tooLong("name", name);
   const creditLimit =
     input.creditLimit === undefined
@@ -129,4 +123,4 @@ const validateAccount = (
 };
 
 export type { AccountFields, ValidateAccountOptions };
-export { ACCOUNT_FIELD_LIMITS, validateAccount };
+export { validateAccount };

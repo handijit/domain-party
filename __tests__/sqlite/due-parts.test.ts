@@ -9,7 +9,7 @@ import type {
   MovementId,
   SourceDebtInput,
 } from "../../lib/index";
-import { migratePartySchema, PARTY_SCHEMA_STEPS } from "../../lib/sqlite";
+import { migratePartySchema } from "../../lib/sqlite";
 import { createMemoryCashBridge } from "../../lib/testing";
 import { k, openStore, sourceId } from "../support/db";
 import { randomOf } from "../support/random";
@@ -437,10 +437,8 @@ test("a file of the version before keeps its payment days", () => {
     w.db.exec(`DROP TRIGGER party_due_part_${event}`);
   w.db.exec("DROP TABLE party_due_part");
   w.db.exec("ALTER TABLE party_item_due DROP COLUMN parts");
-  w.db.exec(
-    `UPDATE party_schema SET version = ${String(PARTY_SCHEMA_STEPS.length - 1)}`
-  );
-  expect(migratePartySchema(w.db)).toEqual({ from: 10, to: 11 });
+  w.db.exec("UPDATE party_schema SET version = 10");
+  expect(migratePartySchema(w.db)).toEqual({ from: 10, to: 12 });
   expect([w.late(), w.partsOf()]).toEqual(before);
   w.set(9_000, { dueParts: THREE });
   expect(w.late()).toEqual([3_000, 11]);

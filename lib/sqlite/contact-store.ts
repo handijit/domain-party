@@ -45,6 +45,7 @@ import { addDays } from "@handijitcom/date";
 import { normalizePhone, sortKeyTr } from "@handijitcom/tr";
 
 import { mainAccounts } from "./account-merge";
+import type { AccountNames } from "./account-name";
 import { assertVersion, invalid } from "./account-store";
 import { CONTACT_SERIES, type StoreContext } from "./context";
 import {
@@ -155,6 +156,7 @@ const createContactStore = (
     dropAccount: (id: AccountId, version: number) => void;
     clearOpening: (id: AccountId) => boolean;
     ledgers: LedgerStore;
+    names: AccountNames;
   }
 ): ContactStore => {
   const { get, all, texts, stores } = ctx;
@@ -516,6 +518,13 @@ const createContactStore = (
                   }),
             }).id as ContactId);
       if (tags !== null) setTags(id, tags);
+      // What was called as the card was is called as it is now, in the same step of the journal.
+      if (existing !== null && existing.name !== contact.name)
+        parts.names.follow(
+          accounts.forContact(id),
+          existing.name,
+          contact.name
+        );
       if (existing === null && input.openAccount !== false)
         accounts.save({ contactId: id });
       return requireContact(id);
@@ -845,7 +854,7 @@ const createContactStore = (
       const first = ctx.data.journal.lastSeq() + 1;
       const { keepId, mergeId } = input;
       if (keepId === mergeId) throw partyError(texts, "mergeSelf");
-      requireContact(keepId);
+      const keep = requireContact(keepId);
       const from = requireContact(mergeId);
       if (from.version !== input.mergeVersion)
         throw new DataError(errors.mergeStale, "VERSION_CONFLICT", {
@@ -854,6 +863,7 @@ const createContactStore = (
       if (parentTree.wouldCycle(mergeId, keepId))
         throw partyError(texts, "mergeBelow");
       // Read before the accounts move: whose each one is decides which ones meet.
+      const own = accounts.forContact(mergeId).map(({ id }) => id);
       const kept = mainAccounts(accounts.forContact(keepId));
       const gone = mainAccounts(accounts.forContact(mergeId));
       dropBeforeMerge(mergeId, keepId);
@@ -878,6 +888,12 @@ const createContactStore = (
           });
           merged.push({ fromId, toId });
         }
+      // An account that came over and stays one of its own goes by the card it is on now.
+      parts.names.follow(
+        accounts.forContact(keepId).filter(({ id }) => own.includes(id)),
+        from.name,
+        keep.name
+      );
       noteMerge(ctx, { first, fromId: mergeId, toId: keepId });
       return { contact: requireContact(keepId), moved, accounts: merged };
     });
@@ -1234,7 +1250,13 @@ const createContactStore = (
       ancestors,
       findByCard,
       merge,
-      unmerge: createContactUnmerge(ctx, readers, parts.ledgers, requireFree),
+      unmerge: createContactUnmerge(
+        ctx,
+        readers,
+        parts.ledgers,
+        parts.names,
+        requireFree
+      ),
       derived: createDerived(ctx),
       lastMerged: (keepId) => {
         const last = get<MergedCard>(

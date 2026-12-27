@@ -1,7 +1,9 @@
 export {
   ACCOUNT_FIELD_LIMITS,
-  validateAccount,
-} from "./shared/account/validate-account";
+  defaultAccountName,
+  followedAccountName,
+} from "./shared/account/account-name";
+export { validateAccount } from "./shared/account/validate-account";
 export type {
   AccountFields,
   ValidateAccountOptions,

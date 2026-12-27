@@ -8,17 +8,11 @@ import type {
   AccountMergeResult,
 } from "@handijitcom/domain-party";
 
+import { isOwnAccount } from "./account-name";
 import type { StoreContext } from "./context";
 import type { LedgerStore } from "./ledger-store";
 import type { Readers } from "./readers";
 import { PARTY_TABLES } from "./tables";
-
-/** The account kinds that are somebody's own: a family's, a household's and a unit's are not. */
-const SHARED_KINDS: ReadonlySet<string> = new Set([
-  "family",
-  "household",
-  "unit",
-]);
 
 /**
  * The columns of the module's own tables that name an account, as `mergeRecords` moves them. A
@@ -46,10 +40,7 @@ const mainAccounts = (
 ): ReadonlyMap<string, Account> => {
   const byCurrency = new Map<string, Account>();
   for (const account of accounts)
-    if (
-      !SHARED_KINDS.has(account.kind ?? "") &&
-      !byCurrency.has(account.currency)
-    )
+    if (isOwnAccount(account) && !byCurrency.has(account.currency))
       byCurrency.set(account.currency, account);
   return byCurrency;
 };

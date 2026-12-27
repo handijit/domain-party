@@ -22,6 +22,7 @@ import type {
   FieldIssue,
 } from "@handijitcom/domain-party";
 
+import type { AccountNames } from "./account-name";
 import type { StoreContext } from "./context";
 import type { Readers } from "./readers";
 import {
@@ -51,7 +52,8 @@ const invalid = invalidFields;
 
 const createAccountStore = (
   ctx: StoreContext,
-  readers: Readers
+  readers: Readers,
+  names: AccountNames
 ): {
   accounts: Omit<AccountsApi, "merge" | "undoInsert">;
   members: MembersApi;
@@ -159,12 +161,23 @@ const createAccountStore = (
     };
   };
 
-  const save = (input: AccountInput): Account =>
+  const save = (given: AccountInput): Account =>
     ctx.transaction(() => {
-      const version = assertVersion("accounts.save", input);
-      const contact = requireContact(input.contactId);
+      const asked = assertVersion("accounts.save", given);
+      const contact = requireContact(given.contactId);
       const existing =
-        version === null ? null : requireAccount(input.id as AccountId);
+        asked === null ? null : requireAccount(given.id as AccountId);
+      // A form opened before the card was renamed: the name it read is the card's old one, and
+      // nothing else moved. What the user changed on it is written over the name of today.
+      const read =
+        existing === null
+          ? null
+          : names.nameAt(existing, contact, asked as number);
+      const version = read === null ? asked : (existing as Account).version;
+      const input =
+        read === null || given.name?.trim() !== read
+          ? given
+          : { ...given, name: (existing as Account).name };
       const { account, issues } = validateAccount(input, {
         contact,
         existing,
@@ -272,6 +285,8 @@ const createAccountStore = (
         row.deleted_at
       ))
         stores.member.restore(member.id, member.version);
+      const account = requireAccount(id);
+      names.catchUp(account, requireContact(account.contactId));
       return requireAccount(id);
     });
 
@@ -353,6 +368,7 @@ const createAccountStore = (
       save,
       remove,
       restore,
+      alignNames: names.align,
     },
     members: {
       list: (accountId) => memberRows(accountId),

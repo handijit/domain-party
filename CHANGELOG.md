@@ -6,6 +6,29 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.25.2] - 2026-12-28
+
+### Fixed
+
+- A renamed card left its accounts with the old name, which payments, receipts and account lists went on showing. The
+  card's own accounts called as it was ("Ada", "Ada USD") are renamed with it, in the same transaction: taken back in
+  one step, and right after a merge, its taking back and a restore. An account with a name of its own, a family's, a
+  household's and a unit's keep theirs; what was issued keeps the name it was issued with.
+- An account's form opened before its card was renamed is saved over the new name instead of being refused
+  (`VERSION_CONFLICT`); any other change since is refused as before.
+- `statementDocumentData` prints two names only for an account with a name of its own, not for "Ada USD".
+
+### Added
+
+- `accounts.alignNames()`: calls every live own account as its card is, for a host that has no way to name an account.
+  Never run by itself.
+- `defaultAccountName` and `followedAccountName`: the name an account takes from its card.
+
+### Changed
+
+- Schema version 12: the tables stay as they are. Once, as a file is opened, an own account still called as its card
+  was when the account was last named, by what the journal says, is called as the card is now. Any other name stays.
+
 ## [1.25.1] - 2026-12-26
 
 ### Fixed

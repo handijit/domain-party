@@ -135,7 +135,18 @@ describe("the statement document", () => {
       company,
       printedOn: "2026-12-31",
     });
-    expect(data.party.name).toBe("Ada Gıda Ltd. Şti. USD\nAda Gıda Ltd. Şti.");
+    // The currency stands in its own box; two names are for an account with a name of its own.
+    expect(data.party.name).toBe("Ada Gıda Ltd. Şti.");
+    const named = store.accounts.save({ contactId: ada.id, name: "Şantiye" });
+    expect(
+      statementDocumentData({
+        statement: store.ledger.statement({ accountId: named.id }),
+        contact: ada,
+        account: named,
+        company,
+        printedOn: "2026-12-31",
+      }).party.name
+    ).toBe("Şantiye\nAda Gıda Ltd. Şti.");
     expect(data.document.subtitle).toBe(usd.code);
     expect(data.currencyNote).toBe("Tüm hareketler TL karşılığıyla");
     const { html } = render(data);

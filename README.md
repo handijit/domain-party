@@ -190,7 +190,9 @@ its ledger. It keeps no stock, prices or documents of its own; those packages na
   `persons.replace` ends one and starts the next on a day.
 - **Account (`party_account`, `party.account`)**: one currency; its own due rule, credit limit,
   risk action (`warn`, `approve`, `block`), kind (`person`, `family`, `household`, `company`,
-  `unit`, `corporate`, `fleet`, `insurance`) and members answerable for its debt.
+  `unit`, `corporate`, `fleet`, `insurance`) and members answerable for its debt. Without a name of its own it is
+  called as its card ("Ada", "Ada USD") and is renamed with it; a family's, a household's and a unit's never are.
+  `accounts.alignNames()` calls every own account as its card, for a host that has no way to name one.
 - **Ledger**: `party_movement` and `party_allocation` are only added to; a reversal is a new row.
   A source (`sourceType`, `sourceId`) is posted once per account. Matching another currency at another rate
   posts the exchange difference. `party_balance`, `party_open_item` and `party_payment_stat` are

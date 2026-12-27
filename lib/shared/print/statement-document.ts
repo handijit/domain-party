@@ -5,6 +5,7 @@ import { currencyLabelOf } from "@handijitcom/tr-codes";
 
 import type { Account, Contact } from "../../types/contact";
 import type { Statement } from "../../types/ledger";
+import { followedAccountName } from "../account/account-name";
 import { movementLabel } from "../format/labels";
 import { PARTY_TEXTS, type PartyTexts } from "../texts/party.texts";
 import { templateText as text } from "./template-text";
@@ -53,7 +54,7 @@ type StatementDocumentData = {
   document: { title: string; subtitle: string };
   party: {
     code: string;
-    /** The account's name over the contact's when they differ. */
+    /** The contact's name, under the account's when it has one of its own. */
     name: string;
     address: string;
     taxOffice: string;
@@ -113,7 +114,8 @@ const statementDocumentData = ({
     party: {
       code,
       name:
-        account === null || account.name === contact.name
+        account === null ||
+        followedAccountName(account, contact.name, contact.name) !== null
           ? contact.name
           : `${account.name}\n${contact.name}`,
       address: joined([contact.address, contact.district, contact.city], ", "),
