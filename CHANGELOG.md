@@ -6,6 +6,18 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.25.3] - 2026-12-28
+
+### Fixed
+
+- `contacts.unmerge` gave an account its own name back but left the other card's in its `search`, so the account was
+  found by the wrong name. The search text is written again with every row of the module's tables that goes back.
+
+### Added
+
+- `createPartyStore`'s `tables`: the host's tables its merge hooks write, whose rows `contacts.unmerge` gives their
+  `search` back the same way.
+
 ## [1.25.2] - 2026-12-28
 
 ### Fixed

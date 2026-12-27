@@ -434,6 +434,8 @@ its taking back pass a closed period and leave its figures alone. The debt set a
 parts together and puts one row in their place only when the total changes. A family's, a household's or a unit's account stays
 its own. The hook moves every account column the other modules keep, in the same transaction; a module
 left out would still name the removed account.
+`contacts.unmerge` gives every row the hooks wrote its values back; `tables` names the host's tables among them, so
+that the rows' `search` text goes back too.
 
 ```ts
 createPartyStore(data, {
@@ -519,7 +521,7 @@ promiseAmount? })` changes a kept note or its payment promise. Options: `timeZon
 `Europe/Istanbul`), `kinds` (the host's movement kinds), `cash` (the `CashBridge`), `texts`,
 `isContactInUse` (a reason that stops a removal), `uniqueTaxNumber` (default true), `codes`,
 `hasPermission` (notes that need a permission), `onContactMerge` (the host moves its own
-references inside the merge's transaction), `onAccountMerge` ([Merging accounts](#merging-accounts)) and `onEvent` (the customer account's events). Also `migratePartySchema`, `partySchemaVersion`,
+references inside the merge's transaction), `onAccountMerge` ([Merging accounts](#merging-accounts)), `tables` (the host's tables these hooks write) and `onEvent` (the customer account's events). Also `migratePartySchema`, `partySchemaVersion`,
 `PARTY_SCHEMA_SQL`, `PARTY_SCHEMA_STEPS`, `PARTY_SCHEMA_VERSION`, `PARTY_TABLES`, `PARTY_MODULE`,
 `contactRecordService`, `contactPersonRecordService`, `tagRecordService`, `customerStatement`.
 

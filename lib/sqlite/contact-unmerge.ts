@@ -1,4 +1,5 @@
 import { formatDay } from "@handijitcom/app-kit";
+import { searchText } from "@handijitcom/data";
 import type { JournalEntry } from "@handijitcom/data/sqlite";
 import { PARTY_DERIVED_EVENTS, partyError } from "@handijitcom/domain-party";
 import type {
@@ -14,6 +15,7 @@ import type { AccountNames } from "./account-name";
 import type { StoreContext } from "./context";
 import type { LedgerStore } from "./ledger-store";
 import type { Readers } from "./readers";
+import { PARTY_TABLES } from "./tables";
 
 /** The audit events of a merge and of its taking back, on the card that went. */
 const MERGED = "party.contact.merged";
@@ -22,6 +24,21 @@ const UNMERGED = "party.contact.unmerged";
 const [, CONTACT_DERIVED] = PARTY_DERIVED_EVENTS;
 
 const PAGE = 1000;
+
+/** The `search` of a row whose values went back, as the record store writes it; none if it stays. */
+const searchBack = (
+  columns: readonly string[],
+  row: Readonly<Record<string, unknown>>,
+  back: Readonly<Record<string, unknown>>
+): { readonly search?: string } => {
+  if (!columns.some((column) => Object.hasOwn(back, column))) return {};
+  const after = { ...row, ...back };
+  return {
+    search: searchText(
+      ...columns.map((column) => after[column] as string | null)
+    ),
+  };
+};
 
 /** What an update wrote, per column `[before, after]`. */
 type Changes = Readonly<Record<string, readonly [unknown, unknown]>>;
@@ -99,6 +116,13 @@ const createContactUnmerge = (
   const { get, texts } = ctx;
   const { db, journal } = ctx.data;
   const writeDerived = createDerived(ctx);
+  // The columns each table folds into its `search`, which the journal leaves out.
+  const searched = new Map(
+    [...Object.values(PARTY_TABLES), ...ctx.tables].map(({ name, search }) => [
+      name,
+      search,
+    ])
+  );
 
   const read = function* (after: number, upTo = Infinity) {
     let from = after;
@@ -205,14 +229,16 @@ const createContactUnmerge = (
       throw partyError(texts, "unmergeChanged");
     const isVersioned = entry.version !== null;
     const version = isVersioned ? (row["version"] as number) + 1 : null;
-    const set = [
-      ...names.map((name) => `${name} = ?`),
-      ...(isVersioned ? ["version = ?", "updated_at = ?"] : []),
-    ];
-    const values = [
-      ...names.map((name) => changes[name]?.[0] ?? null),
-      ...(isVersioned ? [version, now] : []),
-    ] as (string | number | null)[];
+    const back = Object.fromEntries(
+      names.map((name) => [name, changes[name]?.[0] ?? null])
+    );
+    const written = {
+      ...back,
+      ...searchBack(searched.get(table) ?? [], row, back),
+      ...(isVersioned ? { version, updated_at: now } : {}),
+    };
+    const set = Object.keys(written).map((name) => `${name} = ?`);
+    const values = Object.values(written) as (string | number | null)[];
     try {
       db.prepare(`UPDATE ${table} SET ${set.join(", ")} WHERE id = ?`).run(
         ...values,

@@ -1,4 +1,10 @@
-import { createStore, createUndoStack } from "@handijitcom/data/sqlite";
+import { defineTable, searchText } from "@handijitcom/data";
+import {
+  COMMON_COLUMNS_SQL,
+  createStore,
+  createUndoStack,
+  SEARCH_COLUMN_SQL,
+} from "@handijitcom/data/sqlite";
 import { describe, expect, test } from "vitest";
 
 import type {
@@ -49,9 +55,37 @@ const open = (options: PartyStoreOptions = {}) => {
     });
   /** The account as 1.25.1 left it: the card renamed, the account not. */
   const leave = (id: AccountId, name: string): void => {
-    db.prepare("UPDATE party_account SET name = ? WHERE id = ?").run(name, id);
+    const { code } = store.accounts.get(id) as Account;
+    db.prepare(
+      "UPDATE party_account SET name = ?, search = ? WHERE id = ?"
+    ).run(name, searchText(code, name), id);
   };
   return { ...opened, account, card, leave, merge, namesOf, own, rename };
+};
+
+type Db = ReturnType<typeof open>["db"];
+
+/** Every row of the module's tables, without what each write moves. */
+const rowsOf = (db: Db) =>
+  Object.fromEntries(
+    Object.values(PARTY_TABLES).map(({ name }) => [
+      name,
+      db
+        .prepare(`SELECT * FROM ${name} ORDER BY 1`)
+        .all()
+        .map((row) => ({ ...row, updated_at: null, version: null })),
+    ])
+  );
+
+/** Each row is found by what it says now. */
+const expectSearched = (db: Db): void => {
+  for (const { name, search } of Object.values(PARTY_TABLES))
+    if (search.length > 0)
+      for (const row of db.prepare(`SELECT * FROM ${name}`).all())
+        expect([name, row["search"]]).toEqual([
+          name,
+          searchText(...search.map((column) => row[column] as string | null)),
+        ]);
 };
 
 /** The code a write is refused with. */
@@ -229,6 +263,118 @@ describe("a merge and what comes back", () => {
     expect(namesOf(bora.id)).toEqual(["Bora", "Bora depo"]);
   });
 
+  // Guard: the account that went back was still found by the name of the card that stayed.
+  test.each([false, true])(
+    "leaves every row as it was, its search too (renamed since: %s)",
+    (isRenamed) => {
+      const opened = open({ onAccountMerge: () => undefined });
+      const { card, db, merge, rename, store } = opened;
+      const ada = card();
+      const bora = card("Bora");
+      for (const { id } of [ada, bora])
+        store.accounts.save({ contactId: id, currency: "USD" });
+      // One the card that stays has none of: it comes over and is called by it.
+      store.accounts.save({ contactId: bora.id, currency: "EUR" });
+      store.persons.save({ contactId: bora.id, name: "Can" });
+      store.addresses.save({
+        contactId: bora.id,
+        label: "Depo",
+        address: "Liman",
+      });
+      if (isRenamed) rename(ada.id, "Cem");
+      const before = rowsOf(db);
+      if (isRenamed) rename(ada.id, "Ada");
+      merge(ada.id, bora.id);
+      expect(store.accounts.list({ query: "bora" }).total).toBe(0);
+      if (isRenamed) rename(ada.id, "Cem");
+      store.contacts.unmerge({ mergeId: bora.id });
+      expect(rowsOf(db)).toEqual(before);
+      expect(store.accounts.list({ query: "bora" }).total).toBe(3);
+      expect(store.accounts.list({ query: "ada" }).total).toBe(
+        isRenamed ? 0 : 2
+      );
+    }
+  );
+
+  test("a host's row goes back with its search, once its table is told", () => {
+    const paper = defineTable({
+      name: "host_paper",
+      prefix: "host_",
+      class: "main",
+      columns: { contact_id: { type: "text" }, party_name: { type: "text" } },
+      search: ["party_name"],
+    });
+    const opened: ReturnType<typeof open> = open({
+      tables: [paper],
+      // An unissued paper of the card that goes is written for the one that stays.
+      onContactMerge: (from, to) => {
+        const papers = createStore(opened.data, paper);
+        for (const { id, version } of papers.list({
+          where: "contact_id = ?",
+          params: [from],
+        }))
+          papers.update(id as string, version as number, {
+            contact_id: to,
+            party_name: "Ada",
+          });
+      },
+    });
+    const { card, data, db, merge, store } = opened;
+    db.exec(
+      `CREATE TABLE host_paper (${COMMON_COLUMNS_SQL}, ${SEARCH_COLUMN_SQL}, contact_id TEXT, party_name TEXT)`
+    );
+    const [ada, bora] = [card(), card("Bora")];
+    const papers = createStore(data, paper);
+    const { id } = papers.insert({
+      contact_id: bora.id,
+      party_name: "Bora",
+    }) as { id: string };
+    merge(ada.id, bora.id);
+    expect(papers.get(id)).toMatchObject({ party_name: "Ada", search: "ada" });
+    store.contacts.unmerge({ mergeId: bora.id });
+    expect(papers.get(id)).toMatchObject({
+      contact_id: bora.id,
+      party_name: "Bora",
+      search: "bora",
+    });
+  });
+
+  test("every way a name is written writes the search with it", () => {
+    const opened = open({ onAccountMerge: () => undefined });
+    const { account, card, data, db, leave, merge, own, rename, store } =
+      opened;
+    const undo = createUndoStack(data, { tables: Object.values(PARTY_TABLES) });
+    const ada = card();
+    const bora = card("Bora");
+    const usd = store.accounts.save({ contactId: bora.id, currency: "USD" });
+    const step = (work: () => unknown): void => {
+      work();
+      expectSearched(db);
+    };
+    step(() => undo.track("Ad", () => rename(ada.id, "Cem")));
+    step(() => undo.undo());
+    step(() => merge(ada.id, bora.id));
+    step(() => store.contacts.unmerge({ mergeId: bora.id }));
+    step(() => store.accounts.remove(usd.id, account(usd.id).version));
+    step(() => rename(bora.id, "Deniz"));
+    step(() =>
+      store.accounts.restore(
+        usd.id,
+        (
+          db
+            .prepare("SELECT version FROM party_account WHERE id = ?")
+            .get(usd.id) as { version: number }
+        ).version
+      )
+    );
+    expect(account(usd.id).name).toBe("Deniz USD");
+    // An account of an earlier version, by the call; the schema's step is below.
+    step(() => {
+      leave(own(ada.id).id, "Eski");
+      store.accounts.alignNames();
+    });
+  });
+
   test("two cards of one name part with their own names", () => {
     const { card, merge, namesOf, rename, store } = open();
     const first = card("Selin Kaya");
@@ -318,7 +464,9 @@ describe("the twelfth step", () => {
   /** Takes the file back to 1.25.1 (version 11) and opens it with this version. */
   const reopen = (db: ReturnType<typeof open>["db"]) => {
     db.exec("UPDATE party_schema SET version = 11");
-    return migratePartySchema(db);
+    const answer = migratePartySchema(db);
+    expectSearched(db);
+    return answer;
   };
   /** The card renamed as 1.25.1 did it: the account keeps the old name. */
   const renamedBefore = (

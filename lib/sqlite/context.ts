@@ -1,5 +1,5 @@
 import { mergeTexts, todayIso } from "@handijitcom/app-kit";
-import type { Row } from "@handijitcom/data";
+import type { Row, TableDefinition } from "@handijitcom/data";
 import { createSequences, createStore } from "@handijitcom/data/sqlite";
 import type {
   DataContext,
@@ -72,6 +72,11 @@ type PartyStoreOptions = {
    */
   onAccountMerge?: (fromId: AccountId, toId: AccountId) => void;
   /**
+   * The host's tables that `onContactMerge`, `onAccountMerge` or `contacts.derived` write: a row
+   * `contacts.unmerge` gives its values back has its `search` text folded from them again.
+   */
+  tables?: readonly TableDefinition[];
+  /**
    * Told of each change of the customer account (a source's debt set, removed or changed, a
    * payment day set or cleared, an account settled) inside the write's transaction; the same
    * change is in data's journal as an audit event of the same type.
@@ -123,6 +128,7 @@ type StoreContext = {
   onContactMerge: (fromId: ContactId, toId: ContactId) => void;
   onContactUnmerge: (contactId: ContactId, keptId: ContactId) => void;
   onAccountMerge: ((fromId: AccountId, toId: AccountId) => void) | undefined;
+  tables: readonly TableDefinition[];
   onEvent: (event: PartyLedgerEvent) => void;
 };
 
@@ -143,6 +149,7 @@ const createContext = (
     onContactMerge = () => undefined,
     onContactUnmerge = () => undefined,
     onAccountMerge,
+    tables = [],
     onEvent = () => undefined,
   }: PartyStoreOptions
 ): StoreContext => {
@@ -204,6 +211,7 @@ const createContext = (
     onContactMerge,
     onContactUnmerge,
     onAccountMerge,
+    tables,
     onEvent,
   };
 };
