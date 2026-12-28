@@ -6,6 +6,8 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.26.0] - 2026-12-28
+
 ### Added
 
 - `contacts.phoneOwner(phone, { name?, exceptId? })`: whose number it is and whether the name typed is theirs, for a
