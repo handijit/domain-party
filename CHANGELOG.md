@@ -6,6 +6,8 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.28.0] - 2026-12-28
+
 ### Added
 
 - The customer's statement says on each row what it is, its number, the record it is about and what was done: `type`, `no`,
