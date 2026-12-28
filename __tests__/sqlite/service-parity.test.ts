@@ -1,5 +1,5 @@
+import type { DataTable } from "@handijitcom/data";
 import type { Kurus } from "@handijitcom/decimal";
-import { renderDocument } from "@handijitcom/doc-template";
 import { describe, expect, test } from "vitest";
 
 import type { AccountId, StatementDocument } from "../../lib/index";
@@ -7,14 +7,12 @@ import {
   accountLine,
   accountStatementData,
   accountStatementFile,
-  accountStatementTemplate,
 } from "../../lib/index";
 import { contactRecordService, customerStatement } from "../../lib/sqlite";
 import { createMemoryCashBridge } from "../../lib/testing";
 import { openStore, sourceId } from "../support/db";
 import { randomOf } from "../support/random";
 import {
-  ENGINE_STATEMENT_SOURCE,
   engineAccounts,
   engineDebts,
   type EngineInvoice,
@@ -181,16 +179,6 @@ describe("the work order engine's customer account", () => {
     };
     const old = engine(after);
     const customer = { name: "Ece Yılmaz", phone: "+905329000007" };
-    const page = { title: "Hesap dökümü", stylesheet: "" };
-    // The engine printed 0,00 TL where a row owes or pays nothing; the statement leaves it empty.
-    const withoutZeros = (
-      source: string,
-      data: Parameters<typeof renderDocument>[1]
-    ) =>
-      renderDocument(source, data, page).html.replaceAll(
-        '<td class="num">0,00 TL</td>',
-        '<td class="num"></td>'
-      );
     for (const accountId of after.accounts) {
       for (const range of [
         {},
@@ -202,7 +190,16 @@ describe("the work order engine's customer account", () => {
         const was = old.statement(accountId, range);
         expect({
           opening: statement.opening,
-          rows: statement.rows,
+          // The statement's columns are its own; the engine named a row in one.
+          rows: statement.rows.map(
+            ({ type, no, about, description, ...row }) => {
+              expect(about).toBeNull();
+              expect(
+                [type, no, description].filter((part) => part !== "").join(" ")
+              ).toBe(row.label.replace(" · ", " "));
+              return row;
+            }
+          ),
           closing: statement.closing,
         }).toEqual(was);
         const data = accountStatementData({
@@ -211,54 +208,43 @@ describe("the work order engine's customer account", () => {
           today: TODAY,
         });
         const wasData = old.statementData(accountId, customer, range);
-        const { closingCredit, isSupplier, named, ...said } = data;
-        expect(isSupplier).toBe(false);
-        expect(named).toEqual([{ title: "Hesap dökümü" }]);
-        expect(said).toEqual({ ...wasData, currency: "TRY" });
-        // A balance in the customer's favour is called theirs; the engine's page said it as a debt.
-        if (closingCredit === null)
-          expect(
-            withoutZeros(
-              accountStatementTemplate({
-                key: "service.account-statement",
-                note: "Fatura işin belgesidir; borç iş emrinin kalemlerinden doğar, fatura ikinci kez borç yazmaz.",
-              }).source,
-              data
-            )
-          ).toEqual(withoutZeros(ENGINE_STATEMENT_SOURCE, wasData));
+        expect(data).toMatchObject({
+          period: wasData.period,
+          opening: wasData.opening,
+          totals: wasData.totals,
+          // Nothing owed is an amount here, a dash there.
+          closing: statement.closing === 0 ? "0,00 TL" : wasData.closing,
+        });
+        expect(data.rows.map(({ balance }) => balance)).toEqual(
+          wasData.rows.map(({ balance }) => balance)
+        );
         const table = old.statementTable(accountId, range);
         const file = accountStatementFile({ statement, today: TODAY });
-        // What is left is a number here, the engine wrote it in words.
-        const withoutLeft = <T>(cells: readonly T[]): T[] => cells.slice(0, 4);
-        expect({
-          ...file,
-          tables: file.tables.map((sheet) => ({
-            ...sheet,
-            columns: withoutLeft(sheet.columns),
-            rows: sheet.rows.map(withoutLeft),
-          })),
-        }).toEqual({
-          ...table,
-          // The same day, as the day itself.
-          tables: table.tables.map((sheet) => ({
-            ...sheet,
-            columns: withoutLeft(sheet.columns),
-            rows: sheet.rows
-              .map(withoutLeft)
-              .map(([date, ...cells]) => [
-                date instanceof Date ? date.toISOString().slice(0, 10) : date,
-                ...cells.map((cell) => (cell === 0 ? null : cell)),
-              ]),
-          })),
-        });
+        expect(file.fileName).toBe(table.fileName);
+        // The day and the two amounts of every movement, what was paid below zero here.
+        const movementsOf = (
+          { rows }: DataTable = { name: "", columns: [], rows: [] }
+        ) => rows.filter(([date]) => date !== null);
+        expect(
+          movementsOf(file.tables[0]).map((cells) => [
+            cells[0],
+            ...cells.slice(-3, -1),
+          ])
+        ).toEqual(
+          movementsOf(table.tables[0]).map(([date, , debit, credit]) => [
+            (date as Date).toISOString().slice(0, 10),
+            debit === 0 ? null : debit,
+            credit === 0 ? null : -(credit as number),
+          ])
+        );
       }
       const whole = customerStatement(read, accountId);
       expect(
         accountStatementFile({
           statement: whole,
           today: TODAY,
-        }).tables[0]?.rows.map((cells) => cells[4])
-      ).toEqual([0, ...whole.rows.map(({ balance }) => balance / 100)]);
+        }).tables[0]?.rows.map((cells) => cells.at(-1))
+      ).toEqual([...whole.rows.map(({ balance }) => balance / 100)]);
       for (const own of [
         [],
         [orders[0]?.id as string],

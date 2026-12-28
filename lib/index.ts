@@ -154,6 +154,7 @@ export type {
   AccountStatementDocumentInput,
   AccountStatementFileInput,
   AccountStatementTemplateOptions,
+  StatementCustomer,
   StatementDues,
 } from "./shared/print/account-statement-document";
 export { accountLine } from "./shared/ledger/account-line";
@@ -161,13 +162,18 @@ export type {
   AccountLine,
   AccountLineInput,
 } from "./shared/ledger/account-line";
-export { buildCustomerStatement } from "./shared/ledger/customer-statement";
+export {
+  buildCustomerStatement,
+  statementRowDetail,
+} from "./shared/ledger/customer-statement";
 export type {
   CustomerStatement,
   CustomerStatementOptions,
   CustomerStatementRow,
+  StatementAbout,
   StatementDocument,
   StatementDocumentName,
+  StatementRowDetail,
   StatementSource,
   StatementSources,
 } from "./shared/ledger/customer-statement";

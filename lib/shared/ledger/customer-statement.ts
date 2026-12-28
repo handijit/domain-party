@@ -4,6 +4,13 @@ import type { AccountStatement, AccountStatementRow } from "../../types/ledger";
 import { movementKindLabel } from "../format/labels";
 import { PARTY_TEXTS, type PartyTexts } from "../texts/party.texts";
 
+/** The record a row is about (a vehicle's plate, a room, a member), and what opens its page. */
+type StatementAbout = {
+  readonly label: string;
+  /** What it is and its id, for the screen that opens it. */
+  readonly document?: string;
+  readonly documentId?: string;
+};
 /** A document as a row of the customer's statement names it. */
 type StatementDocumentName = {
   /** What it is, for the screen that opens it (`workOrder`, `invoice`, `collection`, `opening`). */
@@ -14,6 +21,15 @@ type StatementDocumentName = {
   readonly number: string;
   /** The document in words, for the printout ("İş emri IE000041"). */
   readonly label: string;
+  /**
+   * 1.28: what it is without its number ("İş emri", "Fatura", "Tahsilat", "İade"). Left out, it is read
+   * from `label`: "Tahsilat · Nakit TH-1" is a "Tahsilat" described as "Nakit".
+   */
+  readonly type?: string;
+  /** 1.28: the record it is about. */
+  readonly about?: StatementAbout | null;
+  /** 1.28: what was done, in one line; how the money came for a collection. */
+  readonly description?: string;
   /** The day it is to be paid by (1.20); the printout has the column once a row says one. */
   readonly dueOn?: string | null;
 };
@@ -37,6 +53,8 @@ type StatementDocument = StatementDocumentName & {
 };
 /** A row of the customer's statement (Hesap), each opening its document. */
 type CustomerStatementRow = StatementDocumentName & {
+  /** 1.28: the document's number for a column of its own; "" for one without a number. */
+  readonly no?: string;
   /** The movement's id, or the document's. */
   readonly id: string;
   readonly date: string;
@@ -61,6 +79,38 @@ type CustomerStatementOptions = {
   /** The statement was asked with `cancelled`: the rows say what is cancelled and what cancels. */
   cancelled?: boolean;
   texts?: PartyTexts;
+};
+
+/** The columns of a row: what it is, its number, the record it is about and what was done. */
+type StatementRowDetail = {
+  readonly type: string;
+  readonly no: string;
+  readonly about: StatementAbout | null;
+  readonly description: string;
+};
+
+/** Between the parts of a document's name ("Tahsilat · Nakit"). */
+const PART = " · ";
+
+/**
+ * The columns of a row (1.28): its source's own words, else read from its name in words, so a
+ * program that names its documents as before has them too.
+ */
+const statementRowDetail = (
+  name: StatementDocumentName
+): StatementRowDetail => {
+  const words =
+    name.number === "" ? name.label : name.label.replace(` ${name.number}`, "");
+  const [type, ...rest] = words.split(PART) as [string, ...string[]];
+  // A document without a number of its own is numbered by its words ("Devir").
+  const isNumbered = name.number !== (name.type ?? type);
+  return {
+    type: name.type ?? type,
+    no: isNumbered ? name.number : "",
+    about: name.about ?? null,
+    description:
+      name.description ?? (name.type === undefined ? rest.join(PART) : ""),
+  };
 };
 
 /** A row no source names: the devir, a collection's receipt or its cancelling, or the movement's kind. */
@@ -88,6 +138,8 @@ const nameByKind = (
       row.kind === "opening" || !isNumbered
         ? words
         : `${words} ${row.documentLabel}`,
+    type: words,
+    ...(row.description === undefined ? {} : { description: row.description }),
   };
 };
 
@@ -130,6 +182,7 @@ const buildCustomerStatement = (
         documentId,
         number,
         label,
+        ...statementRowDetail(entry.document),
         ...(dueOn === undefined ? {} : { dueOn }),
         debit: 0 as Kurus,
         credit: 0 as Kurus,
@@ -141,11 +194,14 @@ const buildCustomerStatement = (
   for (const row of statement.rows) {
     placeDocuments(momentOf(row));
     balance = row.runningBalance;
+    const name =
+      sources.get(row.documentType)?.(row.documentId, row) ??
+      nameByKind(row, texts);
     rows.push({
       id: row.id,
       date: row.date,
-      ...(sources.get(row.documentType)?.(row.documentId, row) ??
-        nameByKind(row, texts)),
+      ...name,
+      ...statementRowDetail(name),
       debit: row.debit,
       credit: row.credit,
       balance,
@@ -158,6 +214,8 @@ const buildCustomerStatement = (
 };
 
 export type {
+  StatementAbout,
+  StatementRowDetail,
   CustomerStatement,
   CustomerStatementOptions,
   CustomerStatementRow,
@@ -166,4 +224,4 @@ export type {
   StatementSource,
   StatementSources,
 };
-export { buildCustomerStatement };
+export { buildCustomerStatement, statementRowDetail };

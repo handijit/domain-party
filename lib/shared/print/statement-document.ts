@@ -50,13 +50,16 @@ type StatementDocumentLine = {
 /** The data the statement's template (`statementTemplate`) reads. */
 type StatementDocumentData = {
   company: DocumentCompany;
-  /** The letterhead's title and subtitle (the account's code). */
-  document: { title: string; subtitle: string };
+  /** The letterhead's title. */
+  document: { title: string };
   party: {
     code: string;
     /** The contact's name, under the account's when it has one of its own. */
     name: string;
+    phone: string;
     address: string;
+    /** The tax office and number, or the number alone; "" for neither. */
+    tax: string;
     taxOffice: string;
     taxNumber: string;
   };
@@ -109,7 +112,6 @@ const statementDocumentData = ({
     company,
     document: {
       title: isReconciliation ? labels.reconciliationTitle : labels.title,
-      subtitle: code,
     },
     party: {
       code,
@@ -118,6 +120,8 @@ const statementDocumentData = ({
         followedAccountName(account, contact.name, contact.name) !== null
           ? contact.name
           : `${account.name}\n${contact.name}`,
+      phone: contact.phone,
+      tax: joined([contact.taxOffice, contact.taxNumber], " "),
       address: joined([contact.address, contact.district, contact.city], ", "),
       taxOffice: contact.taxOffice,
       taxNumber: contact.taxNumber,
@@ -177,17 +181,17 @@ const statementTemplate = (
     `<div class="hd-field${wide ? " hd-field--2" : ""}"><span class="hd-field__label">${text(label)}</span><span class="hd-field__value">${value}</span></div>`;
   const source = `{{> letterhead}}
 <div class="hd-boxes">
-${field(columns.code, "{{party.code}}")}
 ${field(columns.name, '<span class="hd-text">{{party.name}}</span>', true)}
-${field(columns.taxNumber, "{{party.taxOffice}} {{party.taxNumber}}")}
-${field(columns.address, "{{party.address}}", true)}
+{{#if party.phone}}${field(columns.phone, "{{party.phone | phone}}")}{{/if}}
+{{#if party.tax}}${field(columns.taxNumber, "{{party.tax}}")}{{/if}}
+{{#if party.address}}${field(columns.address, "{{party.address}}", true)}{{/if}}
 ${field(labels.period, `{{#if from}}{{from | day}} – {{asOf | day}}{{else}}{{#if to}}… – {{to | day}}{{else}}${text(labels.allTime)}{{/if}}{{/if}}`)}
 ${field(labels.currency, "{{currencyNote}}")}
 </div>
 <table class="hd-table">
 <thead><tr><th>${text(columns.date)}</th><th>${text(columns.dueDate)}</th><th>${text(columns.movementKind)}</th><th>${text(columns.reference)}</th><th>${text(columns.description)}</th><th class="num">${text(columns.debit)}</th><th class="num">${text(columns.credit)}</th><th class="num">${text(columns.runningBalance)}</th></tr></thead>
 <tbody>
-<tr><td colspan="7" class="hd-muted">${text(labels.opening)}</td><td class="num">{{openingAmount | amount:currency}} {{openingSide}}</td></tr>
+{{#if openingAmount}}<tr><td colspan="7" class="hd-muted">${text(labels.opening)}</td><td class="num">{{openingAmount | amount:currency}} {{openingSide}}</td></tr>{{/if}}
 {{#each lines as line}}
 <tr><td>{{line.date | day}}</td><td>{{line.dueDate | day}}</td><td>{{line.label}}</td><td>{{line.reference}}</td><td>{{line.description}}</td><td class="num">{{#if line.debit}}{{line.debit | amount:currency}}{{/if}}</td><td class="num">{{#if line.credit}}{{line.credit | amount:currency}}{{/if}}</td><td class="num">{{line.balanceAmount | amount:currency}} {{line.balanceSide}}</td></tr>
 {{else}}
@@ -198,7 +202,7 @@ ${field(labels.currency, "{{currencyNote}}")}
 <table class="hd-totals">
 <tr><td>${text(columns.debit)}</td><td>{{debitTotal | amount:currency}}</td></tr>
 <tr><td>${text(columns.credit)}</td><td>{{creditTotal | amount:currency}}</td></tr>
-<tr><td>${text(labels.closing)}</td><td>{{closingAmount | money:currency}} {{closingSide}}</td></tr>
+<tr><td>${text(labels.closing)}</td><td>{{#if closingAmount}}{{closingAmount | money:currency}} {{/if}}{{closingSide}}</td></tr>
 </table>
 <p class="hd-note">${text(labels.printedAt)}: {{printedOn | day}}</p>
 {{#if inBase}}

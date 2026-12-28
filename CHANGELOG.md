@@ -6,6 +6,25 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The customer's statement says on each row what it is, its number, the record it is about and what was done: `type`, `no`,
+  `about` (`StatementAbout`) and `description`. A source may give them beside its `label`; without them they are read from
+  the `label`, so a program that names its documents as before has the columns too. `statementRowDetail` reads them for a
+  screen. `accountStatement`'s rows carry the movement's own `description`.
+- `accountStatementTemplate` and `accountStatementFile` take `aboutLabel`, the heading of the record's column ("Plaka").
+- `accountStatementData`'s customer may have a `taxNumber` and an `address`.
+- The statement of a customer who owes prints the company's bank accounts.
+
+### Changed
+
+- The statement's columns are "Tarih, Tür, No, (İlgili kayıt), (Açıklama), (Son ödeme), Tutar, Ödenen, Bakiye" on the paper
+  and in Excel; it was "Tarih, Belge, Borç, Ödenen, Kalan borç". What was paid is written below zero. A column no row fills
+  is not drawn, nor a box or a carried balance there is nothing to write in. An account that owes nothing says 0,00 TL.
+- The balance confirmation has the same clean head: the phone, tax number and address when they are known, without the
+  account's code; nothing carried has no row.
+- `@handijitcom/doc-template` ^1.9.0 for the printouts.
+
 ## [1.27.0] - 2026-12-28
 
 ### Changed

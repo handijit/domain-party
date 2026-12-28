@@ -283,34 +283,6 @@ const engineDebts = (
   return { sync, statement, accountLine, statementData, statementTable };
 };
 
-/** The engine's own statement template (`service.account-statement`). */
-const ENGINE_STATEMENT_SOURCE = `{{> letterhead}}
-<div class="hd-section">01 · MÜŞTERİ</div>
-<div class="hd-boxes hd-boxes--3">
-<div class="hd-field"><div class="hd-field__label">Müşteri</div><div class="hd-field__value">{{customer.name}}</div></div>
-<div class="hd-field"><div class="hd-field__label">Telefon</div><div class="hd-field__value">{{customer.phone | phone | default:"–"}}</div></div>
-<div class="hd-field hd-field--key"><div class="hd-field__label">Dönem</div><div class="hd-field__value">{{period}}</div></div>
-</div>
-<div class="hd-section">02 · HAREKETLER</div>
-<table class="hd-table">
-<thead><tr><th>Tarih</th><th>Belge</th><th class="num">Borç</th><th class="num">Ödenen</th><th class="num">Kalan borç</th></tr></thead>
-<tbody>
-<tr><td></td><td>Devreden</td><td class="num"></td><td class="num"></td><td class="num">{{opening}}</td></tr>
-{{#each rows as row}}
-<tr><td>{{row.date | day}}</td><td>{{row.label}}</td><td class="num">{{row.debit | money}}</td><td class="num">{{row.credit | money}}</td><td class="num">{{row.balance}}</td></tr>
-{{else}}
-<tr><td colspan="5" class="hd-muted">Bu dönemde hareket yok.</td></tr>
-{{/each}}
-</tbody>
-</table>
-<table class="hd-totals">
-<tr><td>Borç toplamı</td><td class="num">{{totals.debit | money}}</td></tr>
-<tr><td>Ödenen toplamı</td><td class="num">{{totals.credit | money}}</td></tr>
-<tr><td>Toplam borcunuz</td><td class="num">{{closing}}</td></tr>
-</table>
-<p class="hd-note">Fatura işin belgesidir; borç iş emrinin kalemlerinden doğar, fatura ikinci kez borç yazmaz.</p>
-{{> footer}}`;
-
 /** The engine's own account line at the end of a printout. */
 const ENGINE_ACCOUNT_LINE = `{{#if account}}
 <table class="hd-totals hd-account">
@@ -526,11 +498,4 @@ const engineAccounts = (db: SqlConnection, party: PartyStore) => {
 };
 
 export type { EngineInvoice };
-export {
-  ENGINE_ACCOUNT_LINE,
-  ENGINE_STATEMENT_SOURCE,
-  engineAccounts,
-  engineDebts,
-  TODAY,
-  WORK_ORDER,
-};
+export { ENGINE_ACCOUNT_LINE, engineAccounts, engineDebts, TODAY, WORK_ORDER };

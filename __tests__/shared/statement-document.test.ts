@@ -73,6 +73,8 @@ describe("the statement document", () => {
     expect(data.party).toEqual({
       code: "C00001",
       name: "Ada Gıda Ltd. Şti.",
+      phone: ada.phone,
+      tax: "Kadıköy 1000031676",
       address: "Bağdat Cad. 1, Kadıköy, İstanbul",
       taxOffice: "Kadıköy",
       taxNumber: "1000031676",
@@ -147,7 +149,6 @@ describe("the statement document", () => {
         printedOn: "2026-12-31",
       }).party.name
     ).toBe("Şantiye\nAda Gıda Ltd. Şti.");
-    expect(data.document.subtitle).toBe(usd.code);
     expect(data.currencyNote).toBe("Tüm hareketler TL karşılığıyla");
     const { html } = render(data);
     expect(html).toContain("01.12.2026 – 31.12.2026");
@@ -182,6 +183,35 @@ describe("the statement document", () => {
     expect(settled.party.name).toBe("Ada Gıda Ltd. Şti.");
   });
 
+  test("what is not known has no box, nothing carried has no row, nothing owed no amount", () => {
+    const { store } = openStore();
+    const contact = store.contacts.save({ kind: "customer", name: "Ece" });
+    const { id } = store.accounts.forContact(contact.id)[0] as {
+      id: AccountId;
+    };
+    const printed = (given: typeof contact): string =>
+      render(
+        statementDocumentData({
+          statement: store.ledger.statement({ accountId: id }),
+          contact: given,
+          company: { name: "Han Ticaret" },
+          printedOn: "2026-11-12",
+        })
+      ).html;
+    const html = printed(contact);
+    for (const words of ["Telefon", "Vergi", "Adres", "Devreden", "0,00 TL "])
+      expect(html).not.toContain(words);
+    expect(html).toContain("Bakiye yok");
+    // A tax number alone is written without the space of an office before it.
+    const known = printed({
+      ...contact,
+      phone: "+905329000007",
+      taxNumber: "1000031676",
+    });
+    expect(known).toContain(">1000031676<");
+    expect(known).toContain("0532 900 00 07");
+  });
+
   test("its headings follow the program's texts and never read as template tags", () => {
     const texts = {
       ...PARTY_TEXTS,
@@ -195,7 +225,10 @@ describe("the statement document", () => {
     const { store, ada, account } = world();
     const { html, missing } = render(
       statementDocumentData({
-        statement: store.ledger.statement({ accountId: account }),
+        statement: {
+          ...store.ledger.statement({ accountId: account }),
+          opening: k(500),
+        },
         contact: ada,
         company,
         printedOn: "2026-11-12",

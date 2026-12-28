@@ -37,7 +37,7 @@ mappings and React screens on
   context; no Node import of its own), `/react` (list, card, editor, ledger table, statement) and
   `/testing` (an in-memory cash bridge, the merge audit).
 - **No network**: a taxpayer lookup or an exchange rate comes from the host and is recorded here.
-- **Tested**: 462 tests, 100 % statements, branches, functions and lines, on real in-memory
+- **Tested**: 556 tests, 100 % statements, branches, functions and lines, on real in-memory
   SQLite; every screen scanned by axe in both themes; the packed tarball installed and run as ES
   module and CommonJS.
 
@@ -398,6 +398,13 @@ const statement = customerStatement(
           documentId: id,
           number: row.documentLabel,
           label: `İş emri ${row.documentLabel}`,
+          type: "İş emri",
+          about: {
+            label: "21 ABC 01",
+            document: "vehicle",
+            documentId: vehicleId,
+          },
+          description: "Fren balatası değişimi",
         }),
       ],
     ]),
@@ -412,13 +419,22 @@ accountLine(statement, { document, own: [workOrderId], isOwnPayment }); // the w
 accountLine({ closing: balance, currency }, { document, paidNow }); // a sale paid in part as it is made
 ```
 
+Each row says on one line what it is (`type`), its number (`no`), the record it is about (`about`: a plate, a room, a
+member), what was done (`description`), its amount and what is left. A source that gives no `type` has them read from its
+`label`: "Tahsilat TH-1 · Nakit" is the "Tahsilat" TH-1, "Nakit" (`statementRowDetail`). A row no source names is
+described by what was written on its movement.
+
 Asked with `cancelled: true` (`accountStatement`, `customerStatement`), a record cancelled for good is
 on it too: its last movement (`isCancelled`) and what took it back (`isReversal`), each a row on its
 own day. A source names the cancelling by `row.isReversal`. A movement a changed amount replaced is
 never shown.
 
-`accountStatementTemplate({ key, partyLabel, note })` is the printout (`key` default
-`party.account-statement`). What the customer owes in all is printed there alone: an invoice, a slip
+`accountStatementTemplate({ key, partyLabel, aboutLabel, note })` is the printout (`key` default
+`party.account-statement`; `aboutLabel` heads the record's column: "Plaka"). The paper and the Excel file have the same
+columns: "Tarih, Tür, No, Plaka, Açıklama, Son ödeme, Tutar, Ödenen, Bakiye"; the record, the description and the payment
+day only when a row has one. What was paid is below zero. The customer's phone, `taxNumber` and `address` are printed when
+they are known, a balance carried in when there is one, and the company's bank accounts (`{{> payment}}`) for a customer who
+owes. What the customer owes in all is printed there alone: an invoice, a slip
 or a receipt says its own amount, so `ACCOUNT_LINE_PARTIAL` is empty. The invoices and which payment was a document's own
 deposit come from the host: this package imports neither the documents nor the treasury.
 `statementTemplate` stays the balance confirmation (mutabakat) with due dates and rates.
@@ -507,7 +523,7 @@ Texts: `PARTY_TEXTS` (Turkish, replaceable). Refusals: `PartyError`, `isPartyErr
 `OPENING_IMPORT_FIELDS`, `cellText`, `cellAmount`, `cellInteger`, `cellDay`, `cellRate`,
 `contactsTable`, `statementTable`, `agingTable`. The statement document: `statementTemplate`,
 `statementDocumentData`, `STATEMENT_TEMPLATE_KEY`. The customer account: `buildCustomerStatement`,
-`accountLine`, `accountLinePartial`, `ACCOUNT_LINE_PARTIAL`, `accountStatementTemplate`,
+`statementRowDetail`, `accountLine`, `accountLinePartial`, `ACCOUNT_LINE_PARTIAL`, `accountStatementTemplate`,
 `ACCOUNT_STATEMENT_TEMPLATE_KEY`, `accountStatementData`, `accountStatementFile`, `balanceInWords`,
 `debtorsReport`, `dueDaySql`, `duePartsSql`, `arrangeDueParts`, `fitDueParts`, `spreadDueParts`,
 `storeDueParts`, `openDueParts`, `openItemsOnSql`,
@@ -646,7 +662,7 @@ The archive package was never published to a program, so 1.0.0 takes these chang
 
 ## Bundle size
 
-Gzip, unminified ESM: about 30.0 kB pure, 58.7 kB `sqlite`, 7.1 kB `react`, 0.9 kB `testing`,
+Gzip, unminified ESM: about 36.1 kB pure, 75.7 kB `sqlite`, 7.1 kB `react`, 5.3 kB `testing`,
 1.2 kB stylesheet (`npm run size` holds each to a budget).
 
 ## Contributing

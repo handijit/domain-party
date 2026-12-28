@@ -894,6 +894,8 @@ type AccountStatementRow = {
   documentId: string;
   /** The movement's reference, or its kind's name (`Devir`, `Tahsilat`). */
   documentLabel: string;
+  /** 1.28: what was written on the movement; absent when nothing was. */
+  description?: string;
   /** The row takes another back on a later day (a collection cancelled since); absent otherwise. */
   isReversal?: true;
   /** With `cancelled`: the row's record was cancelled for good, nothing of it stands. */

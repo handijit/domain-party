@@ -18,6 +18,7 @@ import {
   balanceInWords,
   buildCustomerStatement,
   PARTY_TEXTS,
+  statementRowDetail,
 } from "../../lib/index";
 import { k } from "../support/db";
 
@@ -176,6 +177,69 @@ describe("the customer's statement", () => {
     ]);
     expect(rows[1]).not.toHaveProperty("postedAt");
     expect(buildCustomerStatement(statementOf([])).rows).toEqual([]);
+  });
+});
+
+describe("the columns of a statement's row", () => {
+  test("a program that names its documents as before has them read from the name", () => {
+    const detail = (number: string, label: string) =>
+      statementRowDetail({ document: "x", documentId: "x", number, label });
+    expect(detail("TH-1", "Tahsilat TH-1 · Nakit")).toEqual({
+      type: "Tahsilat",
+      no: "TH-1",
+      about: null,
+      description: "Nakit",
+    });
+    expect(detail("IE1", "İş emri IE1 · 21 ABC 01 · Balata")).toMatchObject({
+      type: "İş emri",
+      description: "21 ABC 01 · Balata",
+    });
+    // Numbered by its words, or not at all: the number's column stays empty.
+    expect(detail("Devir", "Devir")).toMatchObject({ type: "Devir", no: "" });
+    expect(detail("", "Kapora")).toMatchObject({ type: "Kapora", no: "" });
+  });
+
+  test("the source's own words come first", () => {
+    const own = {
+      document: "workOrder",
+      documentId: "w1",
+      number: "IE1",
+      label: "İş emri IE1 · eski yazım",
+      type: "İş emri",
+    };
+    // What it did not describe is not read from the name.
+    expect(statementRowDetail(own).description).toBe("");
+    const about = { label: "21 ABC 01", document: "vehicle", documentId: "v1" };
+    const { rows } = buildCustomerStatement(statementOf([row({})]), {
+      sources: new Map([
+        [
+          "workorder.work_order",
+          () => ({ ...own, about, description: "Balata değişimi" }),
+        ],
+      ]),
+      documents: [invoice({ about: null })],
+    });
+    expect(rows).toMatchObject([
+      { type: "İş emri", no: "IE1", about, description: "Balata değişimi" },
+      { type: "Fatura", no: "FAT1", about: null, description: "" },
+    ]);
+  });
+
+  test("a row no source names is described by what was written on it", () => {
+    const { rows } = buildCustomerStatement(
+      statementOf([
+        row({
+          kind: "collection",
+          documentLabel: "TH-1",
+          description: "Kapıda verdi",
+        }),
+      ])
+    );
+    expect(rows[0]).toMatchObject({
+      type: "Tahsilat",
+      no: "TH-1",
+      description: "Kapıda verdi",
+    });
   });
 });
 
@@ -431,7 +495,8 @@ describe("the statement's printout and file", () => {
     const theirs = pageOf(true, { partyLabel: "Hasta" });
     expect(headsOf(theirs)).toEqual([
       "Tarih",
-      "Belge",
+      "Tür",
+      "No",
       "Ödenen",
       "Alacak",
       "Kalan",
@@ -448,10 +513,11 @@ describe("the statement's printout and file", () => {
     );
     expect(headsOf(pageOf(false))).toEqual([
       "Tarih",
-      "Belge",
-      "Borç",
+      "Tür",
+      "No",
+      "Tutar",
       "Ödenen",
-      "Kalan borç",
+      "Bakiye",
     ]);
     const { tables } = accountStatementFile({
       statement,
@@ -511,16 +577,16 @@ describe("the statement's printout and file", () => {
       dues,
     }).tables;
     expect(sheet?.columns.map(({ header }) => header)).toContain("Son ödeme");
-    expect(sheet?.rows.every((cells) => cells.length === 6)).toBe(true);
+    expect(sheet?.rows.every((cells) => cells.length === 7)).toBe(true);
     expect(sheet?.rows.slice(-2)).toEqual([
-      [null, "Bugün ödenmesi gereken", null, null, null, 0],
-      [null, "Vadesi gelmemiş", null, null, null, 200],
+      [null, "Bugün ödenmesi gereken", null, null, null, null, 0],
+      [null, "Vadesi gelmemiş", null, null, null, null, 200],
     ]);
     // A row's empty side is empty, on the paper and in the file; the totals still say it.
     expect(html).toContain(
       '<td class="num">100,00 TL</td><td class="num"></td><td class="num">'
     );
-    expect(sheet?.rows.slice(1, -2).map((cells) => cells.slice(3, 5))).toEqual([
+    expect(sheet?.rows.slice(0, -2).map((cells) => cells.slice(4, 6))).toEqual([
       [100, null],
       [100, null],
       [null, null],
@@ -536,6 +602,134 @@ describe("the statement's printout and file", () => {
     ).html;
     expect(plain).not.toContain("Son ödeme");
     expect(plain).not.toContain("Vadesi gelmemiş");
+  });
+
+  test("each record on one line: what it is, its number, whose, what was done; what was paid below zero", () => {
+    const statement = buildCustomerStatement(
+      statementOf(
+        [
+          row({ runningBalance: k(15_000) }),
+          row({
+            id: "m2" as AccountStatementRow["id"],
+            kind: "collection",
+            documentType: "treasury.movement",
+            documentLabel: "TH-1",
+            debit: k(0),
+            credit: k(6_000),
+            runningBalance: k(9_000),
+          }),
+        ],
+        { opening: k(5_000) }
+      ),
+      {
+        sources: new Map([
+          [
+            "workorder.work_order",
+            (documentId) => ({
+              document: "workOrder",
+              documentId,
+              number: "IE1",
+              label: "İş emri IE1",
+              type: "İş emri",
+              about: { label: "21 ABC 01" },
+              description: "Balata",
+            }),
+          ],
+        ]),
+      }
+    );
+    const { source } = accountStatementTemplate({ aboutLabel: "Plaka" });
+    const html = renderDocument(
+      source,
+      accountStatementData({
+        statement,
+        today: input.today,
+        customer: {
+          name: "Ece Yılmaz",
+          phone: "05321112233",
+          taxNumber: "1000031676",
+          address: "Lale Sk. 4, Kayapınar",
+        },
+      }),
+      { title: "Döküm", stylesheet: "" }
+    ).html;
+    for (const words of [
+      "<th>Plaka</th><th>Açıklama</th>",
+      "<td>Devreden</td>",
+      '<td>İş emri</td><td style="white-space:nowrap">IE1</td><td style="min-width:20mm">21 ABC 01</td><td>Balata</td>',
+      '<td>Tahsilat</td><td style="white-space:nowrap">TH-1</td><td style="min-width:20mm"></td><td></td><td class="num"></td><td class="num">-60,00 TL</td>',
+      "1000031676",
+      "Lale Sk. 4, Kayapınar",
+    ])
+      expect(html).toContain(words);
+    const [sheet] = accountStatementFile({
+      statement,
+      today: input.today,
+      aboutLabel: "Plaka",
+    }).tables;
+    expect(sheet?.columns.map(({ header }) => header)).toEqual([
+      "Tarih",
+      "Tür",
+      "No",
+      "Plaka",
+      "Açıklama",
+      "Tutar",
+      "Ödenen",
+      "Bakiye",
+    ]);
+    expect(sheet?.rows).toEqual([
+      [null, "Devreden", null, null, null, null, null, 50],
+      ["2026-11-02", "İş emri", "IE1", "21 ABC 01", "Balata", 100, null, 150],
+      ["2026-11-02", "Tahsilat", "TH-1", null, null, null, -60, 90],
+    ]);
+    // Without a word of the program's own the column says what it is in general.
+    expect(accountStatementTemplate().source).toContain("İlgili kayıt");
+    expect(
+      accountStatementFile({ statement, today: input.today }).tables[0]
+        ?.columns[3]?.header
+    ).toBe("İlgili kayıt");
+  });
+
+  test("what is not known has no box, nothing carried has no row, nothing owed is an amount", () => {
+    const html = renderDocument(
+      accountStatementTemplate().source,
+      accountStatementData({
+        statement: buildCustomerStatement(statementOf([])),
+        ...input,
+      }),
+      { title: "Döküm", stylesheet: "" }
+    ).html;
+    for (const words of ["Telefon", "Vergi", "Adres", "Devreden", "–"])
+      expect(html).not.toContain(words);
+    expect(html).toContain('<td class="num">0,00 TL</td>');
+  });
+
+  test("the bank accounts are for a customer who owes, not for a supplier or a credit", () => {
+    const pageOf = (balance: number, isSupplier: boolean): string =>
+      renderDocument(
+        accountStatementTemplate().source,
+        {
+          company: {
+            name: "Yıldız Ltd.",
+            bankAccounts: [
+              { bank: "Ziraat", iban: "TR330006100519786457841326" },
+            ],
+          },
+          ...accountStatementData({
+            statement: buildCustomerStatement(
+              statementOf([row({ runningBalance: k(balance) })])
+            ),
+            ...input,
+            isSupplier,
+          }),
+        },
+        { title: "Döküm", stylesheet: "" }
+      ).html;
+    const hasBank = (html: string): boolean => html.includes("Ziraat");
+    expect(hasBank(pageOf(10_000, false))).toBe(true);
+    expect(hasBank(pageOf(0, false))).toBe(false);
+    expect(hasBank(pageOf(-10_000, false))).toBe(false);
+    expect(hasBank(pageOf(-10_000, true))).toBe(false);
   });
 
   test("the period in words, an open end up to today", () => {
@@ -556,9 +750,10 @@ describe("the statement's printout and file", () => {
       today: input.today,
     });
     expect(lira.fileName).toBe("hesap-dokumu-2026-11-01-2026-11-05.xlsx");
-    expect(lira.tables[0]?.rows[1]).toEqual([
+    expect(lira.tables[0]?.rows[0]).toEqual([
       "2026-11-02",
-      expect.stringContaining("IE000001"),
+      "Borç",
+      "IE000001",
       100,
       null,
       100,
@@ -568,7 +763,7 @@ describe("the statement's printout and file", () => {
       today: input.today,
       isSupplier: true,
     });
-    expect(theirs.tables[0]?.rows[1]?.at(-1)).toBe(-100);
+    expect(theirs.tables[0]?.rows[0]?.at(-1)).toBe(-100);
     // No amount is a text: a column of the file can be added and sorted.
     for (const { columns, rows } of [...lira.tables, ...theirs.tables])
       for (const cells of rows)
@@ -582,7 +777,7 @@ describe("the statement's printout and file", () => {
       today: input.today,
     });
     expect(gold.fileName).toBe("hesap-dokumu-baslangic-2026-11-12.xlsx");
-    expect(gold.tables[0]?.columns[2]).toMatchObject({ kind: "number" });
-    expect(gold.tables[0]?.rows[1]?.[2]).toBe(1.25);
+    expect(gold.tables[0]?.columns[3]).toMatchObject({ kind: "number" });
+    expect(gold.tables[0]?.rows[0]?.[3]).toBe(1.25);
   });
 });

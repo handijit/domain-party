@@ -18,6 +18,7 @@ const PURE_EXPORTS = [
   "accountStatementTemplate",
   "balanceInWords",
   "buildCustomerStatement",
+  "statementRowDetail",
   "contactFields",
   "contactFilters",
   "contactMoneyField",

@@ -72,6 +72,9 @@ const buildAccountStatement = ({
         movement.reference === ""
           ? movementKindLabel(movement.kind, texts)
           : movement.reference,
+      ...(movement.description === undefined || movement.description === ""
+        ? {}
+        : { description: movement.description }),
       ...(movement.reversalOf === null ? {} : { isReversal: true as const }),
       ...(cancelled?.has(movement.id) === true && movement.reversalOf === null
         ? { isCancelled: true as const }

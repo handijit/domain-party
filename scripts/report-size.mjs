@@ -6,8 +6,8 @@ import { brotliCompressSync, gzipSync } from "node:zlib";
 // bundler minifies), so the budgets catch an accidentally bundled peer or a copy of another
 // entry. The stylesheet ships as written.
 const BUDGETS = {
-  // 1.25.2 measured 35_300: the name an account takes from its card.
-  "build/index.mjs": 35_900,
+  // 1.28.0 measured 36_090: the columns of a statement's row.
+  "build/index.mjs": 36_700,
   // 1.25.2 measured 73_900: accounts that follow their card's name.
   "build/sqlite.mjs": 77_000,
   "build/react.mjs": 8_500,
