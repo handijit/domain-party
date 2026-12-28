@@ -410,6 +410,8 @@ type CashEntry = {
   method: string;
   reference: string;
   description: string;
+  /** The cash module's questions already answered with yes (its refusals' `details.accept`); left out for none. */
+  accept?: readonly string[];
 };
 /** The cash module's record of an entry: the source the ledger's movement posts. */
 type CashRecord = {
@@ -483,6 +485,11 @@ type CashMovementInput = {
    * to close.
    */
   allocate?: "auto" | "oldest" | "none" | readonly AllocationTarget[];
+  /**
+   * The questions already answered with yes: the words the cash module's refusals carried in
+   * `details.accept`. Handed to the cash bridge as they are.
+   */
+  accept?: readonly string[];
 };
 /** What `ledger.collect` and `ledger.pay` return. */
 type CashMovementResult = {

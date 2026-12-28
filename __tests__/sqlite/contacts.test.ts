@@ -309,6 +309,20 @@ describe("contacts", () => {
       [bora.id, person.id],
     ]);
     expect(store.contacts.findByPhone("12")).toEqual([]);
+    const owner = (name?: string, exceptId?: typeof ada.id) => {
+      const found = store.contacts.phoneOwner("0532 123 45 67", {
+        ...(name === undefined ? {} : { name }),
+        ...(exceptId === undefined ? {} : { exceptId }),
+      });
+      return found && [found.contact.id, found.sameName];
+    };
+    // Another name, or none, is to be asked; the card's own name, or its person's, is not.
+    expect(owner("Ayşe Yılmaz")).toEqual([ada.id, false]);
+    expect(owner()).toEqual([ada.id, false]);
+    expect(owner(ada.name.toUpperCase())).toEqual([ada.id, true]);
+    expect(owner(person.name)).toEqual([bora.id, true]);
+    expect(owner(bora.name, ada.id)).toEqual([bora.id, true]);
+    expect(store.contacts.phoneOwner("0532 999 99 99")).toBeNull();
     const suggestions = store.contacts.suggestDuplicates({
       name: "ADA LTD.",
       taxNumber: "1000031676",

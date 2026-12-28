@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import type { AccountId, ContactId } from "../../lib/index";
+import type { AccountId, ContactId, LedgerService } from "../../lib/index";
 import type { PartyStoreOptions } from "../../lib/sqlite";
 import { createMemoryCashBridge } from "../../lib/testing";
 import { k, openStore, r, sourceId } from "../support/db";
@@ -517,6 +517,60 @@ describe("contacts.unmerge", () => {
         code: "BLOCKED",
         reason: "unmergeChanged",
       });
+  });
+
+  test("a movement written and taken back since does not stop it; one that stands does", () => {
+    const holder: { ledger?: LedgerService } = {};
+    const w = world({
+      cash: createMemoryCashBridge({
+        ledger: () => holder.ledger as LedgerService,
+      }),
+    });
+    holder.ledger = w.store.ledger;
+    const { ledger } = w.store;
+    const [keep, gone] = [w.card(), w.card()];
+    w.opening(keep, 50_000);
+    w.opening(gone, 30_000);
+    const before = w.shown(keep, gone);
+    w.merge(keep, gone);
+    const paid = w.collect(keep, 60_000);
+    // The till's own line of it.
+    w.data.journal.append({
+      table: "host_till",
+      rowId: "t1",
+      op: "insert",
+      version: 1,
+      changes: {
+        account_id: [null, keep.account],
+        party_movement_id: [null, paid.movement.id],
+      },
+    });
+    const wrong = w.work(keep, 1, 4_000);
+    expect(
+      refusal(() => w.store.contacts.unmerge({ mergeId: gone.id })).reason
+    ).toBe("unmergeLater");
+    ledger.reverse(paid.movement.id, { throughCash: true });
+    expect(
+      refusal(() => w.store.contacts.unmerge({ mergeId: gone.id })).reason
+    ).toBe("unmergeLater");
+    expect(wrong).toBeDefined();
+    w.work(keep, 1, 0);
+    w.store.contacts.unmerge({ mergeId: gone.id });
+    expect(
+      w.shown(keep, gone).map(({ accounts }) => accounts[0]?.balance)
+    ).toEqual(before.map(({ accounts }) => accounts[0]?.balance));
+    w.expectSound();
+  });
+
+  test("taking back a movement from before the merge stops it", () => {
+    const w = world();
+    const [keep, gone] = [w.card(), w.card()];
+    const old = w.collect(gone, 1_000);
+    w.merge(keep, gone);
+    w.store.ledger.reverse(old.movement.id, { throughCash: true });
+    expect(
+      refusal(() => w.store.contacts.unmerge({ mergeId: gone.id })).reason
+    ).toBe("unmergeLater");
   });
 
   test("changing the kept card's own fields does not stop it; a taken code or place does", () => {

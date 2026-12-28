@@ -37,6 +37,7 @@ import type {
   PersonId,
   PersonReplaceInput,
   PhoneMatch,
+  PhoneOwner,
   Tag,
   TagId,
   TagTone,
@@ -683,6 +684,24 @@ const createContactStore = (
     return [...cards, ...people];
   };
 
+  const phoneOwner = (
+    phone: string,
+    { name = "", exceptId }: { name?: string; exceptId?: ContactId } = {}
+  ): PhoneOwner | null => {
+    const typed = uniqueKey(name);
+    const owners = findByPhone(phone)
+      .filter(({ contact }) => contact.id !== exceptId)
+      .map(({ contact, person }) => ({
+        contact,
+        sameName:
+          typed !== "" &&
+          [contact.name, person?.name ?? ""].some(
+            (known) => uniqueKey(known) === typed
+          ),
+      }));
+    return owners.find(({ sameName }) => sameName) ?? owners[0] ?? null;
+  };
+
   const suggestDuplicates = (query: DuplicateQuery): DuplicateSuggestion[] => {
     const found = new Map<string, Set<DuplicateReason>>();
     const note = (ids: readonly { id: string }[], reason: DuplicateReason) => {
@@ -1242,6 +1261,7 @@ const createContactStore = (
       undoInsert,
       findByTaxNumber,
       findByPhone,
+      phoneOwner,
       suggestDuplicates,
       findOrCreate,
       setEInvoiceStatus,

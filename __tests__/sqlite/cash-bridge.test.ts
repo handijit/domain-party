@@ -27,6 +27,20 @@ const tryAccount = (store: PartyStore, contactId: string): AccountId =>
   (store.accounts.forContact(contactId)[0] as { id: AccountId }).id;
 
 describe("collections and payments through the cash bridge", () => {
+  test("the questions answered with yes reach the cash module", () => {
+    const { store, cash, ada } = withBridge(false);
+    const input = {
+      accountId: tryAccount(store, ada.id),
+      date: "2026-11-10",
+      amount: k(1_000),
+      cashAccountId: "kasa-1",
+    };
+    store.ledger.collect({ ...input, accept: ["over_debt"] });
+    store.ledger.pay(input);
+    expect(cash.entries[0]?.accept).toEqual(["over_debt"]);
+    expect(cash.entries[1]).not.toHaveProperty("accept");
+  });
+
   test.each([
     ["the ledger posts", false],
     ["the cash module posts", true],

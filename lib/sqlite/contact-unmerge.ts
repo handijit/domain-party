@@ -170,6 +170,29 @@ const createContactUnmerge = (
       for (const seq of entry.changes["derived"] as number[])
         takenBack.add(seq);
     }
+    /** Whether a movement was written since and taken back since: the account owes as it did. */
+    const isCancelled = (id: string): boolean => {
+      const row = get<{ reversal_of: string | null; reversed_by: string }>(
+        "SELECT reversal_of, reversed_by FROM party_movement WHERE id = ? AND (reversal_of IS NOT NULL OR reversed_by IS NOT NULL)",
+        id
+      );
+      return (
+        row !== undefined &&
+        journal
+          .read({
+            table: "party_movement",
+            rowId: row.reversal_of ?? id,
+            after: span.last,
+          })
+          .some(({ op }) => op === "insert")
+      );
+    };
+    /** Such a movement, or what was written with it: its matches, its line of the till. */
+    const isWithdrawn = (entry: JournalEntry): boolean =>
+      (entry.table === "party_movement"
+        ? [entry.rowId]
+        : Object.values(changesOf(entry)).map((pair) => pair[1])
+      ).some((value) => typeof value === "string" && isCancelled(value));
     const isOwn = isIn(own);
     const isUndone = isIn(undone);
     const names = new Set(cards);
@@ -190,7 +213,11 @@ const createContactUnmerge = (
           opened.add(keyOf(entry));
           names.add(entry.rowId);
         }
-      } else if (!isUndone(entry) && (isNamed || opened.has(keyOf(entry)))) {
+      } else if (
+        !isUndone(entry) &&
+        (isNamed || opened.has(keyOf(entry))) &&
+        !isWithdrawn(entry)
+      ) {
         later = entry;
         break;
       }

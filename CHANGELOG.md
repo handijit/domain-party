@@ -6,6 +6,16 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `contacts.phoneOwner(phone, { name?, exceptId? })`: whose number it is and whether the name typed is theirs, for a
+  form that must ask before it writes to a card found by its phone.
+- `accept` on `ledger.collect` and `ledger.pay`, handed to the cash bridge: the cash module's questions answered with yes.
+
+### Fixed
+
+- `contacts.unmerge` is no longer refused for a movement written after the merge and taken back since.
+
 ## [1.25.4] - 2026-12-28
 
 ### Fixed

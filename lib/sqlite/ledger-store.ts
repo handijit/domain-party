@@ -918,6 +918,7 @@ const createLedgerStore = (
         method: input.method ?? "",
         reference: prepared.reference,
         description: prepared.description,
+        ...(input.accept === undefined ? {} : { accept: input.accept }),
       });
       // Posted here, or already by the cash module with the same values (then returned).
       const movement = post({

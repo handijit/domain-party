@@ -504,6 +504,15 @@ type PhoneMatch = {
   /** The person whose number it is; null when it is the card's own number. */
   person: ContactPerson | null;
 };
+/** Whose number a phone is, for a form that would write to that card (`contacts.phoneOwner`). */
+type PhoneOwner = {
+  contact: Contact;
+  /**
+   * Whether the name typed beside the number is the card's, or its person's whose number it is.
+   * False (another name, or none) is to be asked: one phone may serve a whole family.
+   */
+  sameName: boolean;
+};
 /**
  * Why a contact may be the one being entered again, strongest first: the same person number,
  * tax number (kimlik no), phone, name with birth date, e-mail or name.
@@ -726,6 +735,7 @@ export type {
   PeriodQuery,
   PersonReplaceInput,
   PhoneMatch,
+  PhoneOwner,
   PreferredChannel,
   RiskAction,
   Tag,

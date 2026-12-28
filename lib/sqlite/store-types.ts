@@ -17,6 +17,7 @@ import type {
   ContactDetail,
   ContactInput,
   PhoneMatch,
+  PhoneOwner,
   DuplicateQuery,
   DuplicateSuggestion,
   AccountMergeInput,
@@ -185,6 +186,14 @@ type ContactsApi = {
   findByTaxNumber: (taxNumber: string) => Contact[];
   /** Caller recognition: the cards and people whose phone is this number (E.164). */
   findByPhone: (phone: string) => PhoneMatch[];
+  /**
+   * Whose number this is, the card of the same name first, or null. Nothing is matched by phone
+   * alone: a program asks before it writes to a card whose `sameName` is false.
+   */
+  phoneOwner: (
+    phone: string,
+    options?: { name?: string; exceptId?: ContactId }
+  ) => PhoneOwner | null;
   /**
    * Cards that may be the one being entered again: same person number, tax number, phone, name
    * with birth date, e-mail or title.

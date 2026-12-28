@@ -144,10 +144,11 @@ party.ledger.collect({
 ```
 
 Caller lookup and duplicates: `party.contacts.findByPhone("0532 123 45 67")` finds cards and
-contact people by their E.164 number; `suggestDuplicates({ name, taxNumber, phone, email })` names
+contact people by their E.164 number; `phoneOwner(phone, { name })` says
+whose number it is and whether the name typed is theirs (`sameName`; false is to be asked); `suggestDuplicates({ name, taxNumber, phone, email })` names
 the likely twins and why; `contacts.merge({ keepId, mergeId, mergeVersion })` moves everything of
 the duplicate onto the card that stays (data's `mergeRecords`, `data_merge_map`). `contacts.unmerge({ mergeId })`
-takes it back (1.20) until something is written for the card that stayed; the host's rows go back too,
+takes it back (1.20) until something is written for the card that stayed (a movement written and taken back since is nothing); the host's rows go back too,
 read from the journal, so a host journals what it moves (every package's `moveSubject` does). `contacts.lastMerged(id)`
 names the last card merged into one, for the page that offers it. A scan that opens reminders or tasks by itself runs
 in `contacts.derived(() => scan())`, so it does not stop an `unmerge`; `onContactUnmerge` runs it again after one.

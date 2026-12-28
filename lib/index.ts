@@ -237,6 +237,7 @@ export type {
   PeriodQuery,
   PersonReplaceInput,
   PhoneMatch,
+  PhoneOwner,
   PreferredChannel,
   RiskAction,
   Tag,
