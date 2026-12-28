@@ -6,6 +6,8 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.27.0] - 2026-12-28
+
 ### Changed
 
 - `ACCOUNT_LINE_PARTIAL` and `accountLinePartial()` are empty: an invoice, a delivery slip or a receipt no longer prints
