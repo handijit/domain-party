@@ -157,7 +157,7 @@ type ContactsApi = {
    */
   save: (input: ContactInput) => Contact;
   /**
-   * Soft-deletes a card whose accounts have no movement, that is no other card's parent account
+   * Soft-deletes a card whose accounts have no movement standing (each was taken back), that is no other card's parent account
    * and that the host does not refer to (`CONFLICT` otherwise), with its accounts, its
    * memberships and its bonds (both sides).
    */
@@ -358,7 +358,10 @@ type AccountsApi = {
    * taken when the name is all that changed since, and the old name with it is not written back.
    */
   save: (input: AccountInput) => Account;
-  /** Soft-deletes an account without movements (`CONFLICT` otherwise). */
+  /**
+   * Soft-deletes an account with no movement standing (`BLOCKED`, `accountHasMovements` otherwise).
+   * Those taken back stay in the ledger with what took them back.
+   */
   remove: (id: AccountId, version: number) => void;
   /**
    * Brings back a removed account (`version`: the removed row's) of a live card with the members

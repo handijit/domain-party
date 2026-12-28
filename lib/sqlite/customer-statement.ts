@@ -13,6 +13,9 @@ import type { LedgerApi } from "./store-types";
 /** The days a statement is asked for, both included; an end left out is open. */
 type StatementRange = { readonly from?: string; readonly to?: string };
 
+/** The days, and whether what was cancelled for good is shown with its cancelling. */
+type CustomerStatementQuery = StatementRange & { readonly cancelled?: boolean };
+
 /** What `customerStatement` reads. */
 type CustomerStatementSourcesInput = {
   readonly ledger: Pick<LedgerApi, "accountStatement">;
@@ -34,13 +37,21 @@ type CustomerStatementSourcesInput = {
 const customerStatement = (
   { ledger, sources, documents, texts }: CustomerStatementSourcesInput,
   accountId: AccountId,
-  range: StatementRange = {}
+  { cancelled = false, ...range }: CustomerStatementQuery = {}
 ): CustomerStatement =>
-  buildCustomerStatement(ledger.accountStatement({ accountId, ...range }), {
-    ...(sources === undefined ? {} : { sources }),
-    documents: documents?.(accountId, range) ?? [],
-    texts: mergeTexts(PARTY_TEXTS, texts),
-  });
+  buildCustomerStatement(
+    ledger.accountStatement({ accountId, cancelled, ...range }),
+    {
+      cancelled,
+      ...(sources === undefined ? {} : { sources }),
+      documents: documents?.(accountId, range) ?? [],
+      texts: mergeTexts(PARTY_TEXTS, texts),
+    }
+  );
 
-export type { CustomerStatementSourcesInput, StatementRange };
+export type {
+  CustomerStatementQuery,
+  CustomerStatementSourcesInput,
+  StatementRange,
+};
 export { customerStatement };

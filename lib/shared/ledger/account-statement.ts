@@ -31,6 +31,8 @@ type AccountStatementInput = {
   movements: readonly Movement[];
   /** When each movement's source was first posted; default the movement's own moment. */
   postedAt?: ReadonlyMap<string, string>;
+  /** The movements of records cancelled for good, by id: their rows say so. */
+  cancelled?: ReadonlySet<string>;
   texts?: PartyTexts;
 };
 
@@ -48,6 +50,7 @@ const buildAccountStatement = ({
   opening,
   movements,
   postedAt,
+  cancelled,
   texts = PARTY_TEXTS,
 }: AccountStatementInput): AccountStatement => {
   let balance: number = opening;
@@ -70,6 +73,9 @@ const buildAccountStatement = ({
           ? movementKindLabel(movement.kind, texts)
           : movement.reference,
       ...(movement.reversalOf === null ? {} : { isReversal: true as const }),
+      ...(cancelled?.has(movement.id) === true && movement.reversalOf === null
+        ? { isCancelled: true as const }
+        : {}),
       debit: debit as Kurus,
       credit: credit as Kurus,
       runningBalance: balance as Kurus,

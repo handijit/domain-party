@@ -22,6 +22,8 @@ type Readers = {
   requireAccount: (id: AccountId) => Account;
   /** Whether the account has any movement. */
   hasMovements: (id: AccountId) => boolean;
+  /** Whether a movement of the account still stands: neither taken back nor what took one back. */
+  hasStandingMovements: (id: AccountId) => boolean;
 };
 
 const createReaders = (ctx: StoreContext): Readers => {
@@ -84,6 +86,13 @@ const createReaders = (ctx: StoreContext): Readers => {
       id
     ) !== undefined;
 
+  const hasStandingMovements = (id: AccountId): boolean =>
+    get(
+      `SELECT 1 AS found FROM party_movement
+       WHERE account_id = ? AND reversal_of IS NULL AND reversed_by IS NULL LIMIT 1`,
+      id
+    ) !== undefined;
+
   return {
     tagIdsOf,
     getContact,
@@ -92,6 +101,7 @@ const createReaders = (ctx: StoreContext): Readers => {
     getAccount,
     requireAccount,
     hasMovements,
+    hasStandingMovements,
   };
 };
 

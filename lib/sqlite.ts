@@ -14,6 +14,7 @@ export type {
 export { customerStatement } from "./sqlite/customer-statement";
 export type {
   CustomerStatementSourcesInput,
+  CustomerStatementQuery,
   StatementRange,
 } from "./sqlite/customer-statement";
 export type { CodeFormat, PartyStoreOptions } from "./sqlite/context";

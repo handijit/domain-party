@@ -11,9 +11,18 @@ All notable changes to this package are documented here. The format follows
 - `contacts.phoneOwner(phone, { name?, exceptId? })`: whose number it is and whether the name typed is theirs, for a
   form that must ask before it writes to a card found by its phone.
 - `accept` on `ledger.collect` and `ledger.pay`, handed to the cash bridge: the cash module's questions answered with yes.
+- `cancelled: true` of `ledger.accountStatement` and `customerStatement`: a record cancelled for good shows as two rows,
+  itself (`isCancelled`) and its cancelling (`isReversal`). Without it the statement is as it was.
+
+### Changed
+
+- `ledger.settle` and `collect({ allocate: "oldest" })` close a debt whose payment day has not come after every other,
+  the nearest day first. A payment for today's work went to next month's instalment. What was matched before stays.
 
 ### Fixed
 
+- `contacts.remove` and `accounts.remove` are no longer refused for movements that were all taken back: a card opened by
+  mistake goes once its debt is. The movements stay in the ledger, and `restore` brings the card and its account back.
 - `contacts.unmerge` is no longer refused for a movement written after the merge and taken back since.
 
 ## [1.25.4] - 2026-12-28

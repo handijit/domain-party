@@ -875,6 +875,11 @@ type AccountStatementQuery = {
   from?: string;
   /** Last day; default the last movement. */
   to?: string;
+  /**
+   * Also shows a record cancelled for good: its last movement and what took it back, each a row
+   * on its own day. A movement a changed amount replaced is not shown. Default false.
+   */
+  cancelled?: boolean;
 };
 /** A row of the customer's statement (Hesap): one live movement, a link to its document. */
 type AccountStatementRow = {
@@ -890,6 +895,8 @@ type AccountStatementRow = {
   documentLabel: string;
   /** The row takes another back on a later day (a collection cancelled since); absent otherwise. */
   isReversal?: true;
+  /** With `cancelled`: the row's record was cancelled for good, nothing of it stands. */
+  isCancelled?: true;
   debit: Kurus;
   credit: Kurus;
   /** Debit-positive, after this row. */
@@ -903,7 +910,7 @@ type AccountStatementRow = {
 /**
  * The customer's statement (hesap dökümü): the live movements only (a debt set again shows its
  * current amount once; a reversed movement and its reversal are left out), in the account's
- * currency. A debt changed on a day of its own (`reversedOn`) shows as it was, then the difference
+ * currency; with `cancelled`, a cancelled record and its cancelling too. A debt changed on a day of its own (`reversedOn`) shows as it was, then the difference
  * on that day.
  */
 type AccountStatement = {

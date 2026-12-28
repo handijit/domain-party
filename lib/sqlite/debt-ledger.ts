@@ -89,6 +89,9 @@ const POSTED_AT = `COALESCE((SELECT MIN(f.created_at) FROM party_movement f
  * set again keeps its place among the oldest), then its id.
  */
 const BY_AGE = `COALESCE(m.counts_from, m.date), ${POSTED_AT}, m.id`;
+/** The payment day of an open debt (`o`, its agreed day `d`): of its first part still open. */
+const OPEN_DUE_DAY = `COALESCE((SELECT MIN(p.due_on) FROM party_due_part p
+    WHERE p.movement_id = o.movement_id AND o.open_amount > p.after), d.due_on)`;
 const LIVE = "m.reversal_of IS NULL AND m.reversed_by IS NULL";
 /**
  * What the statement shows: the live movements, and a debt that stood until a day of its own with
@@ -330,19 +333,27 @@ const createDebtLedger = (
     wholeOf(liveOf(sourceType, sourceId, accountId));
 
   // ------------------------------------------------------------------------ settling ---
-  /** Only what the matching reads: a payment on an account of thousands of open debts reads them all. */
+  /**
+   * Only what the matching reads: a payment on an account of thousands of open debts reads them
+   * all. The oldest first, and a debt whose payment day (of the first part still open) has not
+   * come after every other, the nearest day first.
+   */
   const openByAge = (accountId: string, side: MovementSide): OpenPart[] =>
     all<OpenPart>(
       `SELECT m.id, o.open_amount AS openAmount FROM party_open_item o
        JOIN party_movement m ON m.id = o.movement_id
-       WHERE o.account_id = ? AND o.side = ? ORDER BY ${BY_AGE}`,
+       LEFT JOIN party_item_due d ON d.movement_id = o.movement_id AND d.deleted_at IS NULL
+       WHERE o.account_id = ? AND o.side = ?
+       ORDER BY CASE WHEN ${OPEN_DUE_DAY} > ? THEN ${OPEN_DUE_DAY} END, ${BY_AGE}`,
       accountId,
-      side
+      side,
+      ctx.today()
     );
 
   /**
-   * Matches the account's open credits, oldest first, with its open debits, oldest first (by
-   * date, then age): a payment closes the oldest debt, an advance the debt posted after it.
+   * Matches the account's open credits, oldest first, with its open debits in `openByAge`'s
+   * order: a payment closes what is due before a later instalment, an advance the debt posted
+   * after it.
    */
   const settleAccount: DebtLedger["settleAccount"] = (
     accountId,
@@ -1146,10 +1157,55 @@ const createDebtLedger = (
     };
   };
 
+  /**
+   * The movements of an account's records cancelled for good: nothing of the record stands, on any
+   * account (a merge moves a movement by taking it back and writing it again). `rows` are the last
+   * movement of each and its reversal, unless the statement shows the cancelling already (one of a
+   * later day). A movement of no source is a record of its own.
+   */
+  const cancelledFor = (
+    accountId: AccountId
+  ): { ids: Set<string>; rows: (MovementRow & { posted_at: string })[] } => {
+    const taken = all<MovementRow & { posted_at: string; shown: number }>(
+      `${MOVEMENT_SELECT.replace(
+        "SELECT ",
+        `SELECT ${POSTED_AT} AS posted_at, ${SHOWN} AS shown, `
+      )}
+       WHERE m.account_id = ? AND m.amount > 0
+         AND (m.reversal_of IS NOT NULL OR m.reversed_by IS NOT NULL)
+         AND NOT EXISTS (SELECT 1 FROM party_movement s
+           WHERE s.source_type = m.source_type AND s.source_id = m.source_id
+             AND s.reversal_of IS NULL AND s.reversed_by IS NULL)
+       ORDER BY m.created_at, m.id`,
+      accountId
+    );
+    const recordOf = (row: MovementRow): string =>
+      row.source_id === null
+        ? (row.reversal_of ?? row.id)
+        : `${String(row.source_type)}|${row.source_id}`;
+    const told = new Set(
+      taken.filter(({ shown }) => shown === 1).map(recordOf)
+    );
+    const last = new Map<string, MovementRow>();
+    for (const row of taken)
+      if (row.reversal_of === null) last.set(recordOf(row), row);
+    return {
+      ids: new Set(taken.map(({ id }) => id)),
+      rows: taken.filter((row) => {
+        const record = recordOf(row);
+        return (
+          !told.has(record) &&
+          last.get(record)?.id === (row.reversal_of ?? row.id)
+        );
+      }),
+    };
+  };
+
   const accountStatement = ({
     accountId,
     from,
     to,
+    cancelled = false,
   }: AccountStatementQuery): AccountStatement => {
     const account = requireAccount(accountId);
     const issues: FieldIssue[] = [];
@@ -1165,8 +1221,9 @@ const createDebtLedger = (
     )
       issues.push({ field: "to", message: errors.rangeInvalid });
     if (issues.length > 0) throw invalid(issues);
+    const gone = cancelled ? cancelledFor(account.id) : null;
     // A reversed movement and its reversal add up to nothing: the statement shows the live ones.
-    const opening =
+    const standing =
       from === undefined
         ? 0
         : (
@@ -1188,14 +1245,38 @@ const createDebtLedger = (
       to ?? null,
       to ?? null
     );
+    const goneRows = gone?.rows ?? [];
+    // One taken back on a later day may have its two rows on both sides of `from`.
+    const opening = goneRows
+      .filter(({ date }) => from !== undefined && date < from)
+      .reduce((sum, row) => sum + signed(toMovement(row)), standing);
+    const postedAt = new Map(
+      [...rows, ...goneRows].map((row) => [row.id, row.posted_at])
+    );
+    const placeOf = ({ id, date }: Movement): string =>
+      `${date}|${postedAt.get(id) as string}|${id}`;
+    const shown = [
+      ...netByDay(rows.map(toMovement)),
+      ...goneRows
+        .filter(
+          ({ date }) =>
+            (from === undefined || date >= from) &&
+            (to === undefined || date <= to)
+        )
+        .map(toMovement),
+    ];
     return buildAccountStatement({
       accountId: account.id,
       currency: account.currency,
       from: from ?? null,
       to: to ?? null,
       opening: opening as Kurus,
-      movements: netByDay(rows.map(toMovement)),
-      postedAt: new Map(rows.map((row) => [row.id, row.posted_at])),
+      movements:
+        goneRows.length === 0
+          ? shown
+          : shown.sort((a, b) => (placeOf(a) < placeOf(b) ? -1 : 1)),
+      postedAt,
+      ...(gone === null ? {} : { cancelled: gone.ids }),
       texts,
     });
   };

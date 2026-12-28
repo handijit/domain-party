@@ -250,9 +250,11 @@ party.ledger.accountSummary(accountId); // { balance, openItems, oldestOpenDate,
   change) when its amount, date, label or kind changed, and reversed at 0. The same values again
   change nothing, so posting a source twice never counts twice. Two payers (customer and insurer)
   each have their own. Default kind `charge` (`Borç`).
-- **Settling oldest first** (`settle`): after every such change, the account's open credits close
-  its open debits oldest first (by date, then by when the source first posted, so a debt set
-  again keeps its age). A lowered debt's freed payment closes the next oldest debt; what is left
+- **Settling what is due first** (`settle`): after every such change, the account's open credits
+  close its open debits oldest first (by date, then by when the source first posted, so a debt set
+  again keeps its age): those with no payment day or whose day has come, then the ones due later,
+  the nearest day first (a debt due in parts stands by its first part still open). What was matched
+  before stays matched. A lowered debt's freed payment closes the next oldest debt; what is left
   stays open as an advance and closes the next debt posted. `collect({ allocate: "oldest" })`
   settles the same way; `auto`, manual targets, `allocate` and `reallocate` work as before.
 - **Taking a movement back** (`reverse`): what it had closed is open again and is settled at once with
@@ -408,6 +410,11 @@ accountStatementFile({ statement, today }); // { fileName, tables } for Excel
 accountLine(statement, { document, own: [workOrderId], isOwnPayment }); // the whole account's statement
 accountLine({ closing: balance, currency }, { document, paidNow }); // a sale paid in part as it is made
 ```
+
+Asked with `cancelled: true` (`accountStatement`, `customerStatement`), a record cancelled for good is
+on it too: its last movement (`isCancelled`) and what took it back (`isReversal`), each a row on its
+own day. A source names the cancelling by `row.isReversal`. A movement a changed amount replaced is
+never shown.
 
 `accountStatementTemplate({ key, partyLabel, note })` is the printout (`key` default
 `party.account-statement`). `ACCOUNT_LINE_PARTIAL` is the end of an invoice or a delivery slip,
@@ -606,13 +613,13 @@ it. `statementTemplate(texts?)` takes its headings from the texts.
 Every refusal is a `PartyError` (data's `ServiceError`) with a Turkish sentence, an ORTAK §10 code
 and `details.reason`:
 
-| Code           | When                                                                                                                                                                    |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `INVALID`      | an input to correct (`fields`), a merge with itself, a mismatched allocation                                                                                            |
-| `NOT_FOUND`    | the record does not exist (any more)                                                                                                                                    |
-| `CONFLICT`     | a source already posted with other values, a source's credit set as a debt                                                                                              |
-| `WRONG_STATUS` | a reversed movement, a reversal reversed, an exchange difference alone, a person whose duty ended, a merged card's or account's restore, a payment day on a closed debt |
-| `BLOCKED`      | movements, sub-accounts, a location's people or children, a group in use, the host's reason, a credit limit with the `block` action                                     |
+| Code           | When                                                                                                                                                                                                    |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `INVALID`      | an input to correct (`fields`), a merge with itself, a mismatched allocation                                                                                                                            |
+| `NOT_FOUND`    | the record does not exist (any more)                                                                                                                                                                    |
+| `CONFLICT`     | a source already posted with other values, a source's credit set as a debt                                                                                                                              |
+| `WRONG_STATUS` | a reversed movement, a reversal reversed, an exchange difference alone, a person whose duty ended, a merged card's or account's restore, a payment day on a closed debt                                 |
+| `BLOCKED`      | a movement still standing (one taken back does not hold a card or an account), sub-accounts, a location's people or children, a group in use, the host's reason, a credit limit with the `block` action |
 
 A stale `version` is data's `VERSION_CONFLICT`; a restore of a live record is data's `NOT_DELETED`.
 

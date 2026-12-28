@@ -162,7 +162,8 @@ const createContactStore = (
 ): ContactStore => {
   const { get, all, texts, stores } = ctx;
   const errors = texts.errors;
-  const { getContact, requireContact, contactsOf, hasMovements } = readers;
+  const { getContact, requireContact, contactsOf, hasStandingMovements } =
+    readers;
   const parentTree = createTree(ctx.data.db, { table: "party_contact" });
 
   const list = (query: ContactListQuery = {}): ContactListResult => {
@@ -566,7 +567,11 @@ const createContactStore = (
   const remove = (id: ContactId, version: number): void =>
     ctx.transaction(() => {
       requireContact(id);
-      if (accounts.forContact(id).some((account) => hasMovements(account.id)))
+      if (
+        accounts
+          .forContact(id)
+          .some((account) => hasStandingMovements(account.id))
+      )
         throw partyError(texts, "contactHasMovements");
       removeCard(id, version);
     });

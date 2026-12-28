@@ -44,6 +44,10 @@ type CustomerStatementRow = StatementDocumentName & {
   readonly credit: Kurus;
   /** What is owed after this row (debt positive). */
   readonly balance: Kurus;
+  /** With `cancelled`: the record was cancelled for good; its cancelling is a row of its own. */
+  readonly isCancelled?: true;
+  /** With `cancelled`: the row takes another back. */
+  readonly isReversal?: true;
 };
 /** The customer's statement: the account's rows with the documents among them. */
 type CustomerStatement = Omit<AccountStatement, "rows"> & {
@@ -54,6 +58,8 @@ type CustomerStatementOptions = {
   sources?: StatementSources;
   /** In any order; one outside the statement's period is left out. */
   documents?: readonly StatementDocument[];
+  /** The statement was asked with `cancelled`: the rows say what is cancelled and what cancels. */
+  cancelled?: boolean;
   texts?: PartyTexts;
 };
 
@@ -95,6 +101,7 @@ const buildCustomerStatement = (
   {
     sources = new Map(),
     documents = [],
+    cancelled = false,
     texts = PARTY_TEXTS,
   }: CustomerStatementOptions = {}
 ): CustomerStatement => {
@@ -142,6 +149,8 @@ const buildCustomerStatement = (
       debit: row.debit,
       credit: row.credit,
       balance,
+      ...(cancelled && row.isCancelled === true ? { isCancelled: true } : {}),
+      ...(cancelled && row.isReversal === true ? { isReversal: true } : {}),
     });
   }
   placeDocuments(null);

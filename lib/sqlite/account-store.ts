@@ -62,7 +62,13 @@ const createAccountStore = (
 } => {
   const { get, all, texts, stores } = ctx;
   const errors = texts.errors;
-  const { requireContact, getAccount, requireAccount, hasMovements } = readers;
+  const {
+    requireContact,
+    getAccount,
+    requireAccount,
+    hasMovements,
+    hasStandingMovements,
+  } = readers;
 
   const forContact = (contactId: ContactId): Account[] =>
     all<AccountRow>(
@@ -258,7 +264,8 @@ const createAccountStore = (
   const remove = (id: AccountId, version: number): void =>
     ctx.transaction(() => {
       requireAccount(id);
-      if (hasMovements(id)) throw partyError(texts, "accountHasMovements");
+      if (hasStandingMovements(id))
+        throw partyError(texts, "accountHasMovements");
       dropAccount(id, version);
     });
 
