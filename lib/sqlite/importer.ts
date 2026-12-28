@@ -464,7 +464,8 @@ const createImports = (ctx: StoreContext, store: PartyStore): PartyImports => {
         done: 0,
         skipped: [{ id: entry.id, reason: texts.undoReversed }],
       };
-    store.ledger.reverse(movement.id);
+    // The file was a mistake: on its own day, the opening balance never was.
+    store.ledger.reverse(movement.id, { date: movement.date });
     return { done: 1, skipped: [] };
   };
 

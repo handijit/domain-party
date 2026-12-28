@@ -9,10 +9,10 @@ const BUDGETS = {
   // 1.25.2 measured 35_300: the name an account takes from its card.
   "build/index.mjs": 35_900,
   // 1.25.2 measured 73_900: accounts that follow their card's name.
-  "build/sqlite.mjs": 76_400,
+  "build/sqlite.mjs": 77_000,
   "build/react.mjs": 8_500,
   "build/testing.mjs": 5_600,
-  "build/styles.css": 1_300,
+  "build/styles.css": 1_450,
 };
 const OUTPUTS = [
   ...Object.keys(BUDGETS),

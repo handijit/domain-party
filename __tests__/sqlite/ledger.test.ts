@@ -293,11 +293,11 @@ describe("reversal", () => {
     expect(store.ledger.balance(account).balance).toBe(1_000);
   });
 
-  test("keeps the original's date and description by default", () => {
+  test("is written today with the original's description by default", () => {
     const { store, account } = setup();
     const debit = invoice(store, account, 1_000, { description: "Satış" });
     expect(store.ledger.reverse(debit.id)).toMatchObject({
-      date: "2026-11-01",
+      date: "2026-11-12",
       description: "Satış",
     });
   });
@@ -397,6 +397,28 @@ describe("allocation", () => {
     expect(
       refusal(() => store.ledger.allocate(reversal.id, credit.id))
     ).toEqual({ code: "WRONG_STATUS", fields: [] });
+  });
+
+  test("a movement taken back without a day leaves the statement of a past day as it was", () => {
+    const { store, account } = setup();
+    const debit = invoice(store, account, 1_000);
+    const past = () =>
+      store.ledger.accountStatement({ accountId: account, to: debit.date });
+    const before = past();
+    const reversal = store.ledger.reverse(debit.id);
+    expect(reversal.date > debit.date).toBe(true);
+    expect(before.rows).toHaveLength(1);
+    expect(past()).toEqual(before);
+    expect(store.ledger.balance(account).balance).toBe(0);
+    // A movement of a later day is never taken back before it.
+    const later = store.ledger.post({
+      accountId: account,
+      date: "2099-01-05",
+      kind: "invoice",
+      side: "debit",
+      amount: k(10),
+    });
+    expect(store.ledger.reverse(later.id).date).toBe("2099-01-05");
   });
 
   test("unallocate writes a reversing row and gives the open amounts back", () => {

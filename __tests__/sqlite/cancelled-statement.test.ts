@@ -164,7 +164,7 @@ describe("a statement with what was cancelled", () => {
 
   test("a movement of no record is one by itself; the customer's rows carry the marks", () => {
     const { ledger, account, set, remove, pay, read } = world();
-    ledger.reverse(pay(300, "2026-12-04"));
+    ledger.reverse(pay(300, "2026-12-04"), { date: "2026-12-04" });
     pay(200, "2026-12-04");
     set(1, 500, "2026-12-05");
     remove(1);

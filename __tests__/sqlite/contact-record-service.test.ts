@@ -29,6 +29,7 @@ import {
   tagRecordService,
 } from "../../lib/sqlite";
 import { createMemoryCashBridge } from "../../lib/testing";
+import { cpuMs } from "../support/cpu";
 import { k, openStore, r } from "../support/db";
 import { refusal } from "../support/refusals";
 
@@ -644,14 +645,25 @@ describe("the list", () => {
       store.ledger.reverse(post(id, "2026-03-01").id);
       expect(row(id)["last_movement"]).toBe("2026-01-05");
     }
-    data.transaction(() => {
-      for (let n = 0; n < 30_000; n += 1) post(many, "2026-02-01");
-    });
+    // Copies of one movement: posting each would take the test's whole time.
+    const { id: copied } = post(many, "2026-02-01");
+    const columns = data.db
+      .prepare("SELECT name FROM pragma_table_info('party_movement')")
+      .all()
+      .map((column) => String((column as { name: string }).name));
+    data.db
+      .prepare(
+        `WITH RECURSIVE copy (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM copy WHERE n < 30000)
+         INSERT INTO party_movement (${columns.join(", ")})
+         SELECT ${columns.map((name) => (name === "id" ? "'7' || printf('%05d', n) || substr(id, 7)" : name)).join(", ")}
+         FROM party_movement, copy WHERE id = ?`
+      )
+      .run(copied);
     const timed = (id: string): number => {
-      const started = performance.now();
+      const started = cpuMs();
       for (let n = 0; n < 50; n += 1)
         expect(row(id)["last_movement"]).not.toBeNull();
-      return performance.now() - started;
+      return cpuMs() - started;
     };
     timed(few);
     const fewTook = timed(few);

@@ -444,8 +444,9 @@ type CashBridge = {
 /** What `reverse` takes. */
 type ReverseOptions = {
   /**
-   * The reversal's date; default the original's: the movement never was. On a later day the movement
-   * stands until then, on the statement too, which shows both rows on their days.
+   * The reversal's date; default today, never before the original's. On a later day the movement
+   * stands until then, on the statement too, which shows both rows on their days; on the original's
+   * own day the movement never was.
    */
   date?: string;
   /** The reason, the reversal's description; default the original's description. */

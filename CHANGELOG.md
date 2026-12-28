@@ -6,6 +6,20 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- `ACCOUNT_LINE_PARTIAL` and `accountLinePartial()` are empty: an invoice, a delivery slip or a receipt no longer prints
+  the customer's older and total debt. It is on the statement alone. The names stay, so a template that uses them builds.
+  A document kept before (`@handijitcom/doc-template`'s outputs) prints again with the line it was given with: it has its
+  own template revision.
+- `ledger.reverse` without a `date` writes the reversal today, never before the movement's own day: a statement up to a
+  past day stays as it was given. It was written on the movement's own day. An import's undo still takes an opening
+  balance back on its own day.
+- Excel of the customer's statement: what is left ("Kalan borç", "Kalan") is a number that can be added and sorted, below
+  zero when the other side owes it; it was a text ("4.000,00 TL borçlu"). The paper says it in words as before.
+- The customer's statement leaves the cell of a debt or a payment a row does not have empty, on the paper and in Excel, as
+  the screen does; it said 0,00 TL. The totals are the same.
+
 ## [1.26.0] - 2026-12-28
 
 ### Added

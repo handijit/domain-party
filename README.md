@@ -257,7 +257,8 @@ party.ledger.accountSummary(accountId); // { balance, openItems, oldestOpenDate,
   before stays matched. A lowered debt's freed payment closes the next oldest debt; what is left
   stays open as an advance and closes the next debt posted. `collect({ allocate: "oldest" })`
   settles the same way; `auto`, manual targets, `allocate` and `reallocate` work as before.
-- **Taking a movement back** (`reverse`): what it had closed is open again and is settled at once with
+- **Taking a movement back** (`reverse`) is written today, or on the `date` given; the movement's own
+  day says it never was. What it had closed is open again and is settled at once with
   what else the account has open, so no host has to remember `settle`. A host that posts the movement
   again and matches it itself passes `{ settle: false }`.
 - **A change on a day of its own** (`reversedOn` of `setSourceDebt`, `setSourceDebts` and
@@ -417,9 +418,8 @@ own day. A source names the cancelling by `row.isReversal`. A movement a changed
 never shown.
 
 `accountStatementTemplate({ key, partyLabel, note })` is the printout (`key` default
-`party.account-statement`). `ACCOUNT_LINE_PARTIAL` is the end of an invoice or a delivery slip,
-"Önceki borcunuz + Bu belge − Ödenen = Toplam borcunuz" ("Önceki alacağınız" for a balance in their favour), from the data's `account`
-(`accountLine`'s answer; no `from` in its statement). The invoices and which payment was a document's own
+`party.account-statement`). What the customer owes in all is printed there alone: an invoice, a slip
+or a receipt says its own amount, so `ACCOUNT_LINE_PARTIAL` is empty. The invoices and which payment was a document's own
 deposit come from the host: this package imports neither the documents nor the treasury.
 `statementTemplate` stays the balance confirmation (mutabakat) with due dates and rates.
 

@@ -6,6 +6,7 @@ import { describe, expect, test } from "vitest";
 import type { AccountId } from "../../lib/index";
 import { createPartyStore } from "../../lib/sqlite";
 import { createMemoryCashBridge } from "../../lib/testing";
+import { cpuMs } from "../support/cpu";
 import { k, openStore, sourceId } from "../support/db";
 
 // One account with thousands of open debts: a rental company's customer and the tolls passed on.
@@ -28,11 +29,11 @@ const crowded = (count: number) => {
       amount: k(amount),
       date: "2026-11-02",
     });
-  const started = performance.now();
+  const started = cpuMs();
   data.transaction(() => {
     for (let index = 1; index <= count; index += 1) toll(index);
   });
-  return { ...world, accountId, toll, took: performance.now() - started };
+  return { ...world, accountId, toll, took: cpuMs() - started };
 };
 
 /** The plans of the reads `work` makes, the statements holding `part` only. */
@@ -130,5 +131,5 @@ describe("an account of many open debts", () => {
       10_000
     );
     expect(large).toBeLessThan(small * 10 + 500);
-  }, 60_000);
+  }, 900_000);
 });

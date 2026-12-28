@@ -175,7 +175,7 @@ ${field(texts.statement.period, "{{period}}", " hd-field--key")}
 <tbody>
 <tr><td></td><td>${text(words.carried)}</td>${whenDue("<td></td>")}<td class="num"></td><td class="num"></td><td class="num">{{opening}}</td></tr>
 {{#each rows as row}}
-<tr><td>{{row.date | day}}</td><td>{{row.label}}</td>${whenDue("<td>{{#if row.dueOn}}{{row.dueOn | day}}{{/if}}</td>")}<td class="num">{{row.debit | money:currency}}</td><td class="num">{{row.credit | money:currency}}</td><td class="num">{{row.balance}}</td></tr>
+<tr><td>{{row.date | day}}</td><td>{{row.label}}</td>${whenDue("<td>{{#if row.dueOn}}{{row.dueOn | day}}{{/if}}</td>")}<td class="num">{{#if row.debit}}{{row.debit | money:currency}}{{/if}}</td><td class="num">{{#if row.credit}}{{row.credit | money:currency}}{{/if}}</td><td class="num">{{row.balance}}</td></tr>
 {{else}}
 <tr><td colspan="5" class="hd-muted">${text(texts.statement.empty)}</td></tr>
 {{/each}}
@@ -193,52 +193,16 @@ ${note === undefined ? "" : `<p class="hd-note">${text(note)}</p>\n`}{{> footer}
 };
 
 /**
- * The end of a printout given to the customer (an invoice, a delivery slip): "Önceki borcunuz +
- * Bu belge − Ödenen = Toplam borcunuz" from the data's `account` (`accountLine`'s answer),
- * nothing without one. A balance in the customer's favour is called theirs ("Önceki alacağınız") and
- * the sum under the table is written the way it then goes. A piece of a template's source, not a template.
+ * Was the customer's older debt at the end of an invoice or a delivery slip. A document says its own
+ * amount, what was taken and what is left of it; what the customer owes in all is on their
+ * statement alone. Empty, and its name stays: an engine's template that ends with it prints no debt.
  */
-const accountLinePartial = (texts: PartyTexts = PARTY_TEXTS): string => {
-  const words = texts.accountLine;
-  const row = (label: string, value: string): string =>
-    `<tr><td>${text(label)}</td><td class="num">${value}</td></tr>`;
-  const either = (when: string, then: string, otherwise: string): string =>
-    `{{#if ${when}}}${then}{{else}}${otherwise}{{/if}}`;
-  const balance = (key: "previous" | "total"): string =>
-    either(
-      `account.credit.${key}`,
-      row(words[`${key}Credit`], `{{account.credit.${key}}}`),
-      row(words[key], `{{account.${key}}}`)
-    );
-  // Every amount is printed without a sign: the sum starts from what makes it positive.
-  const { document, paid, previous, previousCredit, total, totalCredit } =
-    words;
-  const sum = (paidMinus: string, paidPlus: string): string =>
-    either(
-      "account.credit.previous",
-      either(
-        "account.credit.total",
-        text(`${previousCredit} − ${document}${paidPlus} = ${totalCredit}`),
-        text(`${document} − ${previousCredit}${paidMinus} = ${total}`)
-      ),
-      either(
-        "account.credit.total",
-        text(`${paid} − ${previous} − ${document} = ${totalCredit}`),
-        text(`${previous} + ${document}${paidMinus} = ${total}`)
-      )
-    );
-  return `{{#if account}}
-<table class="hd-totals hd-account">
-${balance("previous")}
-${row(document, "{{account.document}}")}
-{{#if account.paid}}${row(paid, "{{account.paid}}")}{{/if}}
-${balance("total")}
-</table>
-<p class="hd-note">${either("account.paid", sum(` − ${paid}`, ` + ${paid}`), sum("", ""))}</p>
-{{/if}}`;
+const accountLinePartial = (texts?: PartyTexts): string => {
+  void texts;
+  return "";
 };
 
-/** `accountLinePartial` with the package's own words. */
+/** `accountLinePartial`, empty as it is. */
 const ACCOUNT_LINE_PARTIAL = accountLinePartial();
 
 /** What `accountStatementFile` takes. */
@@ -247,7 +211,10 @@ type AccountStatementFileInput = Pick<
   "statement" | "today" | "isSupplier" | "dues" | "texts"
 >;
 
-/** The customer's statement as an Excel file: its name and its one sheet. */
+/**
+ * The customer's statement as an Excel file: its name and its one sheet. Every amount is a number, to be
+ * added and sorted; what is left is below zero when it is the other side that owes it.
+ */
 const accountStatementFile = ({
   statement,
   today,
@@ -262,8 +229,9 @@ const accountStatementFile = ({
     : { paid: texts.columns.debit, billed: words.paid, left: words.owed };
   // A money cell has two decimals; gold and the yen have their own.
   const money = minorUnitOf(currency) === 2 ? "money" : "number";
-  const owed = (balance: Kurus): string =>
-    balanceInWords(balance, currency, texts);
+  // A supplier's sheet counts what they are owed, a customer's what they owe.
+  const left = (balance: Kurus): number =>
+    balance === 0 ? 0 : unitsOf(isSupplier ? -balance : balance, currency);
   const isDated = hasDueDays(statement);
   const blank = isDated ? [null] : [];
   return {
@@ -277,17 +245,18 @@ const accountStatementFile = ({
           ...(isDated ? [{ header: words.dueOn, kind: "date" as const }] : []),
           { header: heads.paid, kind: money },
           { header: heads.billed, kind: money },
-          { header: heads.left, width: 22 },
+          { header: heads.left, kind: money },
         ],
         rows: [
-          [null, words.carried, ...blank, null, null, owed(statement.opening)],
+          [null, words.carried, ...blank, null, null, left(statement.opening)],
           ...statement.rows.map((row) => [
             row.date,
             row.label,
             ...(isDated ? [row.dueOn ?? null] : []),
-            unitsOf(row.debit, currency),
-            unitsOf(row.credit, currency),
-            owed(row.balance),
+            // Empty, as on the screen and the paper: a payment owes nothing, it does not owe 0,00.
+            row.debit === 0 ? null : unitsOf(row.debit, currency),
+            row.credit === 0 ? null : unitsOf(row.credit, currency),
+            left(row.balance),
           ]),
           ...(dues === null
             ? []
@@ -302,7 +271,7 @@ const accountStatementFile = ({
                 ...blank,
                 null,
                 null,
-                formatMoney(amount, currency),
+                unitsOf(amount, currency),
               ])),
         ],
       },

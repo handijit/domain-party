@@ -668,10 +668,16 @@ const createLedgerStore = (
 
   const reverse = (
     movementId: MovementId,
-    options: ReverseOptions = {}
+    given: ReverseOptions = {}
   ): Movement =>
     ctx.transaction(() => {
       const original = requireMovement(movementId);
+      const today = ctx.today();
+      // Without a day it is taken back today: a statement up to a past day stays as it was given.
+      const options =
+        given.date === undefined && today > original.date
+          ? { ...given, date: today }
+          : given;
       if (original.reversalOf !== null)
         throw partyError(texts, "reversalOfReversal");
       if (original.reversedBy !== null)

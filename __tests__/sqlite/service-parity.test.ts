@@ -4,7 +4,6 @@ import { describe, expect, test } from "vitest";
 
 import type { AccountId, StatementDocument } from "../../lib/index";
 import {
-  ACCOUNT_LINE_PARTIAL,
   accountLine,
   accountStatementData,
   accountStatementFile,
@@ -15,7 +14,6 @@ import { createMemoryCashBridge } from "../../lib/testing";
 import { openStore, sourceId } from "../support/db";
 import { randomOf } from "../support/random";
 import {
-  ENGINE_ACCOUNT_LINE,
   ENGINE_STATEMENT_SOURCE,
   engineAccounts,
   engineDebts,
@@ -184,6 +182,15 @@ describe("the work order engine's customer account", () => {
     const old = engine(after);
     const customer = { name: "Ece Yılmaz", phone: "+905329000007" };
     const page = { title: "Hesap dökümü", stylesheet: "" };
+    // The engine printed 0,00 TL where a row owes or pays nothing; the statement leaves it empty.
+    const withoutZeros = (
+      source: string,
+      data: Parameters<typeof renderDocument>[1]
+    ) =>
+      renderDocument(source, data, page).html.replaceAll(
+        '<td class="num">0,00 TL</td>',
+        '<td class="num"></td>'
+      );
     for (const accountId of after.accounts) {
       for (const range of [
         {},
@@ -211,29 +218,47 @@ describe("the work order engine's customer account", () => {
         // A balance in the customer's favour is called theirs; the engine's page said it as a debt.
         if (closingCredit === null)
           expect(
-            renderDocument(
+            withoutZeros(
               accountStatementTemplate({
                 key: "service.account-statement",
                 note: "Fatura işin belgesidir; borç iş emrinin kalemlerinden doğar, fatura ikinci kez borç yazmaz.",
               }).source,
-              data,
-              page
+              data
             )
-          ).toEqual(renderDocument(ENGINE_STATEMENT_SOURCE, wasData, page));
+          ).toEqual(withoutZeros(ENGINE_STATEMENT_SOURCE, wasData));
         const table = old.statementTable(accountId, range);
-        expect(accountStatementFile({ statement, today: TODAY })).toEqual({
+        const file = accountStatementFile({ statement, today: TODAY });
+        // What is left is a number here, the engine wrote it in words.
+        const withoutLeft = <T>(cells: readonly T[]): T[] => cells.slice(0, 4);
+        expect({
+          ...file,
+          tables: file.tables.map((sheet) => ({
+            ...sheet,
+            columns: withoutLeft(sheet.columns),
+            rows: sheet.rows.map(withoutLeft),
+          })),
+        }).toEqual({
           ...table,
           // The same day, as the day itself.
           tables: table.tables.map((sheet) => ({
             ...sheet,
-            rows: sheet.rows.map(([date, ...cells]) => [
-              date instanceof Date ? date.toISOString().slice(0, 10) : date,
-              ...cells,
-            ]),
+            columns: withoutLeft(sheet.columns),
+            rows: sheet.rows
+              .map(withoutLeft)
+              .map(([date, ...cells]) => [
+                date instanceof Date ? date.toISOString().slice(0, 10) : date,
+                ...cells.map((cell) => (cell === 0 ? null : cell)),
+              ]),
           })),
         });
       }
       const whole = customerStatement(read, accountId);
+      expect(
+        accountStatementFile({
+          statement: whole,
+          today: TODAY,
+        }).tables[0]?.rows.map((cells) => cells[4])
+      ).toEqual([0, ...whole.rows.map(({ balance }) => balance / 100)]);
       for (const own of [
         [],
         [orders[0]?.id as string],
@@ -255,12 +280,6 @@ describe("the work order engine's customer account", () => {
           continue;
         }
         expect(line).toEqual({ ...was, amounts: line.amounts, credit });
-        if (credit.previous === null && credit.total === null)
-          expect(
-            renderDocument(ACCOUNT_LINE_PARTIAL, { account: line }, page)
-          ).toEqual(
-            renderDocument(ENGINE_ACCOUNT_LINE, { account: was }, page)
-          );
       }
     }
   });

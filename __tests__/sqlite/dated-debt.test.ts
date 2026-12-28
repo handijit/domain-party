@@ -367,18 +367,16 @@ describe("a movement taken back on a later day (`reverse`), and written again (`
   });
 
   test("on its own day it never was: neither row shows", () => {
-    for (const date of [undefined, "2026-12-01"]) {
-      const w = world();
-      const { id } = w.ledger.post({
-        accountId: w.account,
-        date: "2026-12-01",
-        kind: "invoice",
-        side: "debit",
-        amount: k(5_000),
-      });
-      w.ledger.reverse(id, date === undefined ? {} : { date });
-      expect(w.statement()).toEqual({ opening: 0, closing: 0, rows: [] });
-    }
+    const w = world();
+    const { id } = w.ledger.post({
+      accountId: w.account,
+      date: "2026-12-01",
+      kind: "invoice",
+      side: "debit",
+      amount: k(5_000),
+    });
+    w.ledger.reverse(id, { date: "2026-12-01" });
+    expect(w.statement()).toEqual({ opening: 0, closing: 0, rows: [] });
   });
 
   test("counts from its own day at the latest", () => {

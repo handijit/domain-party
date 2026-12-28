@@ -269,4 +269,29 @@ describe("collections and payments through the cash bridge", () => {
     expect(reversal.date).toBe("2026-11-03");
     expect(cash.entries[0]?.reversed).toBe(true);
   });
+
+  test("the cash module hears the movement's own day when that is not over yet", () => {
+    const days: string[] = [];
+    const memory = createMemoryCashBridge();
+    const { store } = openStore({
+      cash: {
+        ...memory,
+        reverse: (input) => {
+          days.push(input.date);
+          return memory.reverse?.(input);
+        },
+      },
+    });
+    const ada = store.contacts.save({ kind: "customer", name: "Ada" });
+    const taken = store.ledger.collect({
+      accountId: tryAccount(store, ada.id),
+      date: "2099-01-05",
+      amount: k(10),
+      cashAccountId: "kasa-1",
+    });
+    const { date } = store.ledger.reverse(taken.movement.id, {
+      throughCash: true,
+    });
+    expect([...days, date]).toEqual(["2099-01-05", "2099-01-05"]);
+  });
 });

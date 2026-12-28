@@ -327,80 +327,22 @@ describe("the account line of a document", () => {
     });
   });
 
-  test.each([
-    // [closing, document, paidNow, the rows' labels and amounts, the sum]
-    [
-      -150_000,
-      50_000,
-      0,
-      ["Önceki alacağınız", "2.000,00 TL", "Toplam alacağınız", "1.500,00 TL"],
-      "Önceki alacağınız − Bu belge = Toplam alacağınız",
-    ],
-    [
-      -160_000,
-      50_000,
-      10_000,
-      ["Önceki alacağınız", "2.000,00 TL", "Toplam alacağınız", "1.600,00 TL"],
-      "Önceki alacağınız − Bu belge + Ödenen = Toplam alacağınız",
-    ],
-    [
-      20_000,
-      50_000,
-      10_000,
-      ["Önceki alacağınız", "200,00 TL", "Toplam borcunuz", "200,00 TL borçlu"],
-      "Bu belge − Önceki alacağınız − Ödenen = Toplam borcunuz",
-    ],
-    [
-      -10_000,
-      50_000,
-      80_000,
-      ["Önceki borcunuz", "200,00 TL borçlu", "Toplam alacağınız", "100,00 TL"],
-      "Ödenen − Önceki borcunuz − Bu belge = Toplam alacağınız",
-    ],
-  ])(
-    "a balance in the customer's favour is called theirs (%i, %i, %i)",
-    (closing, document, paidNow, [before, was, after, is], sum) => {
-      const account = accountLine(
-        { closing: k(closing), currency: "TRY" },
-        { document: k(document), paidNow: k(paidNow) }
-      );
-      const { html } = renderDocument(
-        ACCOUNT_LINE_PARTIAL,
-        { account },
-        { title: "Belge", stylesheet: "" }
-      );
-      expect(html).toContain(
-        `<tr><td>${before!}</td><td class="num">${was!}</td></tr>`
-      );
-      expect(html).toContain(
-        `<tr><td>${after!}</td><td class="num">${is!}</td></tr>`
-      );
-      expect(html).toContain(`<p class="hd-note">${sum}</p>`);
-      expect(html).not.toContain("alacaklı");
-    }
-  );
-
-  test("the piece prints nothing without an account, and the program's own words", () => {
-    const page = { title: "Belge", stylesheet: "" };
-    const html = (source: string, data: Record<string, unknown>) =>
-      JSON.stringify(renderDocument(source, data, page));
+  test("no document prints what the customer owes in all, whatever the engine hands it", () => {
     const line = accountLine(statement, { document: k(20_000), own: ["w1"] });
-    expect(html(ACCOUNT_LINE_PARTIAL, { account: line })).toContain(
-      "Önceki borcunuz"
-    );
-    expect(html(ACCOUNT_LINE_PARTIAL, {})).not.toContain("borcunuz");
-    expect(
-      html(
-        accountLinePartial({
-          ...PARTY_TEXTS,
-          accountLine: {
-            ...PARTY_TEXTS.accountLine,
-            previous: "Eski & {borç}",
-          },
-        }),
-        { account: line }
-      )
-    ).toContain("Eski &amp; ");
+    expect(line.previous).not.toBe("");
+    for (const source of [
+      ACCOUNT_LINE_PARTIAL,
+      accountLinePartial(PARTY_TEXTS),
+    ])
+      expect(
+        renderDocument(
+          `<p>Fatura</p>${source}`,
+          { account: line },
+          { title: "Belge", stylesheet: "" }
+        )
+      ).toEqual(
+        renderDocument("<p>Fatura</p>", {}, { title: "Belge", stylesheet: "" })
+      );
   });
 });
 
@@ -571,8 +513,17 @@ describe("the statement's printout and file", () => {
     expect(sheet?.columns.map(({ header }) => header)).toContain("Son ödeme");
     expect(sheet?.rows.every((cells) => cells.length === 6)).toBe(true);
     expect(sheet?.rows.slice(-2)).toEqual([
-      [null, "Bugün ödenmesi gereken", null, null, null, "0,00 TL"],
-      [null, "Vadesi gelmemiş", null, null, null, "200,00 TL"],
+      [null, "Bugün ödenmesi gereken", null, null, null, 0],
+      [null, "Vadesi gelmemiş", null, null, null, 200],
+    ]);
+    // A row's empty side is empty, on the paper and in the file; the totals still say it.
+    expect(html).toContain(
+      '<td class="num">100,00 TL</td><td class="num"></td><td class="num">'
+    );
+    expect(sheet?.rows.slice(1, -2).map((cells) => cells.slice(3, 5))).toEqual([
+      [100, null],
+      [100, null],
+      [null, null],
     ]);
     // Without either the paper is as it was.
     const plain = renderDocument(
@@ -609,9 +560,21 @@ describe("the statement's printout and file", () => {
       "2026-11-02",
       expect.stringContaining("IE000001"),
       100,
-      0,
-      "100,00 TL borçlu",
+      null,
+      100,
     ]);
+    const theirs = accountStatementFile({
+      statement: buildCustomerStatement(statementOf([row({})])),
+      today: input.today,
+      isSupplier: true,
+    });
+    expect(theirs.tables[0]?.rows[1]?.at(-1)).toBe(-100);
+    // No amount is a text: a column of the file can be added and sorted.
+    for (const { columns, rows } of [...lira.tables, ...theirs.tables])
+      for (const cells of rows)
+        for (const [at, cell] of cells.entries())
+          if (columns[at]?.kind === "money")
+            expect(["number", "object"]).toContain(typeof cell);
     const gold = accountStatementFile({
       statement: buildCustomerStatement(
         statementOf([row({ debit: 1_250 as Kurus })], { currency: "HAS-G" })

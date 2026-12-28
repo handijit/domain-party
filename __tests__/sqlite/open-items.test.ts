@@ -23,7 +23,7 @@ const FROM_SOURCE = `SELECT * FROM (SELECT m.id AS movement_id, m.account_id, m.
     m.amount - COALESCE((SELECT SUM(al.amount) FROM party_allocation al
       WHERE (al.debit_id = m.id OR al.credit_id = m.id)
         AND al.reversal_of IS NULL AND al.reversed_by IS NULL), 0) AS open_amount,
-    m.side, m.date, m.due_date, m.kind
+    m.side, COALESCE(m.counts_from, m.date) AS date, m.due_date, m.kind
   FROM party_movement m WHERE m.reversal_of IS NULL AND m.reversed_by IS NULL)
   WHERE open_amount > 0 ORDER BY movement_id`;
 

@@ -8,6 +8,7 @@ import { describe, expect, test } from "vitest";
 import { contactFields } from "../../lib/index";
 import { contactRecordService } from "../../lib/sqlite";
 import { createMemoryCashBridge } from "../../lib/testing";
+import { cpuMs } from "../support/cpu";
 import { openStore } from "../support/db";
 
 const RECORD = defineRecord({
@@ -55,7 +56,7 @@ const openWith = (customers: number, keyedBy: "account" | "contact") => {
     transaction: (work) => data.transaction(work),
   });
   return (rows: number) => {
-    const started = performance.now();
+    const started = cpuMs();
     const report = (
       ops["party.account:import-preview"] as (
         input: unknown
@@ -69,7 +70,7 @@ const openWith = (customers: number, keyedBy: "account" | "contact") => {
         "150,00",
       ]),
     });
-    return { report, ms: performance.now() - started };
+    return { report, ms: cpuMs() - started };
   };
 };
 

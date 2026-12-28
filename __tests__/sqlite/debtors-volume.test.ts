@@ -5,6 +5,7 @@ import { expect, test } from "vitest";
 import type { AccountId } from "../../lib/index";
 import { debtorsReport } from "../../lib/index";
 import { createMemoryCashBridge } from "../../lib/testing";
+import { cpuMs } from "../support/cpu";
 import { k, openStore, sourceId } from "../support/db";
 
 const TODAY = "2026-11-12";
@@ -42,7 +43,7 @@ test.each([
         )[0] as { id: AccountId };
         for (let month = 1; month <= MONTHS; month += 1) {
           const day = `2026-0${String(month)}-05`;
-          const from = performance.now();
+          const from = cpuMs();
           store.ledger.setSourceDebt({
             accountId,
             sourceType: "workorder.work_order",
@@ -51,7 +52,7 @@ test.each([
             date: day,
             ...("dueParts" in due && month === MONTHS ? due : { dueOn: day }),
           });
-          writing += performance.now() - from;
+          writing += cpuMs() - from;
           // The last month is left open.
           if (month < MONTHS)
             store.ledger.collect({
@@ -65,17 +66,17 @@ test.each([
       }
     });
     const report = debtorsReport({ id: "debtors", today: () => TODAY });
-    const started = performance.now();
+    const started = cpuMs();
     const { total, totals } = runReport(data.db, defineReport(report));
-    const ms = performance.now() - started;
+    const ms = cpuMs() - started;
     expect(total).toBe(PEOPLE);
     expect(totals?.["balance"]).toMatchObject({ value: PEOPLE * 1_000 });
     expect(ms, "ms to open").toBeLessThan(LIMIT_MS);
 
     // The list of the screen, its late amounts with it.
-    const listed = performance.now();
+    const listed = cpuMs();
     const page = store.ledger.debtors({ today: TODAY, sort: "overdue" });
-    const listMs = performance.now() - listed;
+    const listMs = cpuMs() - listed;
     process.stdout.write(
       `${name}: debts written in ${writing.toFixed(0)} ms, debtors: ${listMs.toFixed(0)} ms, report: ${ms.toFixed(0)} ms\n`
     );
