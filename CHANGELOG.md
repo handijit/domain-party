@@ -6,6 +6,15 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.25.4] - 2026-12-28
+
+### Fixed
+
+- `notes.promises` adds up what a card paid from its own accounts' movements: beside a host's index on the day it read
+  what everybody paid since. With 20,000 promises among 1.3 million movements it took minutes. The answers are the same.
+- `ledger.rebuildBalances` of some accounts, which every merge and its taking back run, no longer reads the movements of
+  the whole file.
+
 ## [1.25.3] - 2026-12-28
 
 ### Fixed

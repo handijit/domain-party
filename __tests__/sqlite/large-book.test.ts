@@ -223,3 +223,86 @@ test("the events the store writes by itself are told apart from what the user di
     expect.arrayContaining(["party.contact.merged", "party_contact delete"])
   );
 });
+
+describe("one card of a large book", () => {
+  /** Two cards with a debt, a collection and a promise each; what the file is asked from here on. */
+  const openTwo = () => {
+    const { db, data, store } = openStore();
+    const ids = ["Ada", "Can"].map((name) => {
+      const { id } = store.contacts.save({ kind: "customer", name });
+      const accountId = (store.accounts.forContact(id)[0] as { id: AccountId })
+        .id;
+      store.ledger.post({
+        accountId,
+        date: "2026-11-01",
+        kind: "invoice",
+        side: "debit",
+        amount: k(1_000),
+      });
+      store.notes.add({
+        contactId: id,
+        text: "Söz",
+        promiseDate: "2026-11-20",
+        promiseAmount: k(300),
+      });
+      store.ledger.post({
+        accountId,
+        date: "2026-11-12",
+        kind: "collection",
+        side: "credit",
+        amount: k(400),
+      });
+      return { accountId, id };
+    });
+    const { asked, context } = listening(db, data);
+    return { ids, db, asked, store: createPartyStore(context) };
+  };
+  const readOf = (
+    { asked, db }: Pick<ReturnType<typeof openTwo>, "asked" | "db">,
+    part: string
+  ): string[] =>
+    asked
+      .filter(({ sql }) => sql.includes(part))
+      .flatMap(({ params, sql }) => planOf(db, sql, params));
+
+  // Guard: with 20.000 promises each one read what everybody had paid since its day.
+  test("a promise reads the payments of its own accounts", () => {
+    const book = openTwo();
+    // The host's own index on the day, which the planner took.
+    book.db.exec(
+      "CREATE INDEX host_movement_day_idx ON party_movement (date, source_type, source_id)"
+    );
+    const rows = book.store.notes.promises({ asOf: "2026-11-25" });
+    expect(rows.map(({ paid, status }) => [paid, status])).toEqual([
+      [k(400), "kept"],
+      [k(400), "kept"],
+    ]);
+    const plan = readOf(book, "SUM(m.amount), 0) AS total");
+    expect(plan.filter((step) => /^S\w+ m /u.test(step))).toEqual(
+      Array(2).fill(
+        "SEARCH m USING INDEX party_movement_account_idx (account_id=? AND date>? AND date<?)"
+      )
+    );
+  });
+
+  // Guard: a merge of two cards read every movement of the file four times.
+  test("the balances of some accounts are worked out without the others' movements", () => {
+    const book = openTwo();
+    const accountId = book.ids[0]?.accountId as AccountId;
+    book.db.exec("UPDATE party_balance SET debit = 1");
+    expect(book.store.ledger.rebuildBalances([accountId])).toEqual({
+      checked: 2,
+      fixed: 1,
+    });
+    const plan = readOf(book, "json_each");
+    expect(plan.length).toBeGreaterThan(0);
+    expect(
+      plan.filter((step) => /^SCAN (?:m|party_\w+)\b/u.test(step))
+    ).toEqual([]);
+    // Of the whole book when no account is named: the other's is put right too.
+    expect(book.store.ledger.rebuildBalances()).toEqual({
+      checked: 4,
+      fixed: 1,
+    });
+  });
+});

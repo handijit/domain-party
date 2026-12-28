@@ -1756,11 +1756,13 @@ const createLedgerStore = (
   // ------------------------------------------------------------------------- rebuild ---
   const rebuildBalances = (accountIds?: readonly AccountId[]): RebuildResult =>
     ctx.transaction(() => {
-      const scoped = accountIds !== undefined;
-      const scope = JSON.stringify(accountIds ?? []);
+      // Said only when there is one: beside "or no scope" no index is used.
       const inScope = (column: string): string =>
-        `(? IS NULL OR ${column} IN (SELECT value FROM json_each(?)))`;
-      const scopeParams: SqlValue[] = [scoped ? 1 : null, scope];
+        accountIds === undefined
+          ? "TRUE"
+          : `${column} IN (SELECT value FROM json_each(?))`;
+      const scopeParams: SqlValue[] =
+        accountIds === undefined ? [] : [JSON.stringify(accountIds)];
       let fixed = 0;
 
       // Open items: what each live movement has not matched (data contract §11.6).

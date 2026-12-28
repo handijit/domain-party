@@ -188,14 +188,15 @@ const createNoteStore = (ctx: StoreContext, readers: Readers): NotesApi => {
         const from = ctx.dayOf(row.at);
         const to = promiseDate < asOf ? promiseDate : asOf;
         // The live credits of the paying kinds on the contact's accounts in the promise's
-        // currency, from the day the promise was given through its day.
+        // currency, from the day the promise was given through its day. The accounts come first
+        // (CROSS JOIN): an index on the day alone reads what everybody paid in between.
         const paid =
           to < from
             ? 0
             : (
                 get<{ total: number }>(
-                  `SELECT COALESCE(SUM(m.amount), 0) AS total FROM party_movement m
-                   JOIN party_account a ON a.id = m.account_id
+                  `SELECT COALESCE(SUM(m.amount), 0) AS total FROM party_account a
+                   CROSS JOIN party_movement m ON m.account_id = a.id
                    WHERE a.contact_id = ? AND m.currency = ? AND m.side = 'credit'
                      AND m.reversal_of IS NULL AND m.reversed_by IS NULL
                      AND m.kind IN (SELECT value FROM json_each(?))
