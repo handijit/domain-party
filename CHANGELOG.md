@@ -6,6 +6,13 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.28.1] - 2026-12-31
+
+### Fixed
+
+- `movementKinds` names what domain-billing-schedule writes: `installment` is "Taksit", `accrual` is "Borç". A statement
+  said "installment" in its "Tür" column, on the screen, on paper and in Excel.
+
 ## [1.28.0] - 2026-12-28
 
 ### Added

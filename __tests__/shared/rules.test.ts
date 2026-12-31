@@ -133,6 +133,9 @@ describe("kinds and labels", () => {
       "Her ayın 5. günü"
     );
     expect(movementKindLabel("invoice")).toBe("Fatura");
+    // What domain-billing-schedule writes.
+    expect(movementKindLabel("installment")).toBe("Taksit");
+    expect(movementKindLabel("accrual")).toBe("Borç");
     expect(movementKindLabel("dues")).toBe("dues");
     expect(movementLabel(movement())).toBe("Fatura");
     expect(movementLabel(movement({ reversalOf: "m0" as never }))).toBe(

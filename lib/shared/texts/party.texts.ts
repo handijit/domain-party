@@ -124,6 +124,9 @@ const PARTY_TEXTS = {
   movementKinds: {
     invoice: "Fatura",
     charge: "Borç",
+    // What domain-billing-schedule writes: an instalment of a plan, and a debt that falls due by itself.
+    installment: "Taksit",
+    accrual: "Borç",
     return: "İade",
     collection: "Tahsilat",
     payment: "Ödeme",
