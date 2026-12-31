@@ -7,7 +7,7 @@ import type { AgingRow, Statement } from "../../types/ledger";
 import { agingBucketLabels, DEFAULT_AGING_BUCKETS } from "../ledger/aging";
 import { PARTY_TEXTS, type PartyTexts } from "../texts/party.texts";
 import { movementLabel } from "../format/labels";
-import { unitsOf } from "./units";
+import { dayCell, unitsOf } from "./units";
 
 /** Options shared by the export tables. */
 type ExportOptions = {
@@ -94,7 +94,7 @@ const contactsTable = (
         .join(", "),
       row.personNo,
       row.cardNo,
-      row.birthDate,
+      dayCell(row.birthDate),
       // The roles' names; the import reads them back to the same codes.
       row.roles.map((role) => texts.roles[role] ?? role).join(", "),
       texts.statuses[row.status],
@@ -129,7 +129,7 @@ const statementTable = (
     ],
     rows: [
       [
-        statement.from,
+        dayCell(statement.from),
         null,
         texts.statement.opening,
         "",
@@ -140,8 +140,8 @@ const statementTable = (
         statement.currency,
       ],
       ...statement.lines.map((line) => [
-        line.movement.date,
-        line.movement.dueDate,
+        dayCell(line.movement.date),
+        dayCell(line.movement.dueDate),
         movementLabel(line.movement, texts),
         line.movement.reference,
         line.movement.description,
@@ -151,7 +151,7 @@ const statementTable = (
         statement.currency,
       ]),
       [
-        statement.to,
+        dayCell(statement.to),
         null,
         texts.statement.totals,
         "",

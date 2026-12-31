@@ -168,6 +168,9 @@ const phoneIs: FindBy = (row) => (value) => ({
   sql: `${row}.phone_e164 = ? AND ${row}.phone_e164 <> ''`,
   params: [value.trim()],
 });
+/** A record's phone: in E.164, or as it was typed when it is no Turkish number. */
+const phoneSql = (row: string): string =>
+  `COALESCE(NULLIF(${row}.phone_e164, ''), NULLIF(${row}.phone, ''))`;
 /** An e-mail as it is written, or as its unique key: "INFO@X" and "İnfo@x" are "info@x". */
 const emailIs: FindBy = (row) => (value) => ({
   sql: `lower(${row}.email) IN (?, ?) AND ${row}.email <> ''`,
@@ -182,6 +185,7 @@ export {
   MAX_FOUND,
   nameIs,
   phoneIs,
+  phoneSql,
   rangeClause,
   readPage,
   searchClauses,

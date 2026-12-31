@@ -6,6 +6,17 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.28.2] - 2026-12-31
+
+### Fixed
+
+- The days of `accountStatementFile`, `statementTable` and `contactsTable` are dates in Excel, written GG.AA.YYYY and
+  sorted as days. They were texts ("2026-12-31").
+- A phone that is no Turkish number is shown as it was typed: on the card's record and in its list, on its people's and in
+  the debtors' report. It was kept and shown nowhere, and saving the card's form dropped it.
+- `accountStatementTemplate`: a receipt's number and a plate stay on one line beside the payment days too.
+- A supplier's statement calls its running column "Bakiye", as a customer's does; it was "Kalan".
+
 ## [1.28.1] - 2026-12-31
 
 ### Fixed

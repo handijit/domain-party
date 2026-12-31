@@ -24,6 +24,7 @@ import {
   MAX_FOUND,
   nameIs,
   phoneIs,
+  phoneSql,
   readPage,
   searchClauses,
 } from "./record-list";
@@ -64,7 +65,7 @@ const contactPersonRecordService = (
   const LIVE = "p.deleted_at IS NULL AND c.deleted_at IS NULL";
   const SELECT = `p.id AS id, p.version AS version, p.created_at AS created_at,
     p.updated_at AS updated_at, NULL AS deleted_at, p.contact_id AS account,
-    p.name AS name, NULLIF(p.title, '') AS title, NULLIF(p.phone_e164, '') AS phone,
+    p.name AS name, NULLIF(p.title, '') AS title, ${phoneSql("p")} AS phone,
     NULLIF(p.email, '') AS email, NULLIF(p.preferred_channel, '') AS preferred_channel,
     p.starts_on AS starts_on, p.ends_on AS ends_on, p.location_id AS location`;
   const toRow = (raw: RecordServiceRow): RecordServiceRow => ({

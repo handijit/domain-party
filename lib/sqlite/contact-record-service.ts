@@ -49,6 +49,7 @@ import {
   MAX_FOUND,
   nameIs,
   phoneIs,
+  phoneSql,
   rangeClause,
   readPage,
   searchClauses,
@@ -481,7 +482,7 @@ const contactRecordService = (
       "c.country AS country",
       plain("postal_code"),
       "c.einvoice_status = 'einvoice' AS e_invoice",
-      plain("phone_e164", "phone"),
+      `${phoneSql("c")} AS phone`,
       plain("email"),
       plain("iban"),
       plain("notes"),
@@ -686,7 +687,7 @@ const contactRecordService = (
     const plainSorts: Readonly<Record<string, string>> = {
       code: "c.code_sort",
       city: "CASE WHEN c.city <> '' THEN c.city_sort END",
-      phone: "NULLIF(c.phone_e164, '')",
+      phone: phoneSql("c"),
       last_movement: LAST_MOVEMENT,
       ...extension?.sorts,
     };

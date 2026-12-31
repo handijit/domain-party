@@ -22,6 +22,9 @@ import {
 } from "../../lib/index";
 import { k } from "../support/db";
 
+/** 02.11.2026 as a spreadsheet's day. */
+const DAY = new Date("2026-11-02T00:00:00.000Z");
+
 const row = (patch: Partial<AccountStatementRow>): AccountStatementRow => ({
   id: "m1" as AccountStatementRow["id"],
   date: "2026-11-02",
@@ -499,7 +502,7 @@ describe("the statement's printout and file", () => {
       "No",
       "Ödenen",
       "Alacak",
-      "Kalan",
+      "Bakiye",
     ]);
     for (const words of [
       "01 · TEDARİKÇİ",
@@ -571,6 +574,8 @@ describe("the statement's printout and file", () => {
       "200,00 TL",
     ])
       expect(html).toContain(words);
+    // The number stays on one line beside the payment days too.
+    expect(html).toContain('<td style="white-space:nowrap">1</td>');
     const [sheet] = accountStatementFile({
       statement,
       today: input.today,
@@ -582,6 +587,9 @@ describe("the statement's printout and file", () => {
       [null, "Bugün ödenmesi gereken", null, null, null, null, 0],
       [null, "Vadesi gelmemiş", null, null, null, null, 200],
     ]);
+    // The days are days in Excel: written GG.AA.YYYY, and in order when they are sorted.
+    expect(sheet?.rows[0]?.[0]).toEqual(DAY);
+    expect(sheet?.rows[0]?.[3]).toEqual(new Date("2026-12-15T00:00:00.000Z"));
     // A row's empty side is empty, on the paper and in the file; the totals still say it.
     expect(html).toContain(
       '<td class="num">100,00 TL</td><td class="num"></td><td class="num">'
@@ -679,8 +687,8 @@ describe("the statement's printout and file", () => {
     ]);
     expect(sheet?.rows).toEqual([
       [null, "Devreden", null, null, null, null, null, 50],
-      ["2026-11-02", "İş emri", "IE1", "21 ABC 01", "Balata", 100, null, 150],
-      ["2026-11-02", "Tahsilat", "TH-1", null, null, null, -60, 90],
+      [DAY, "İş emri", "IE1", "21 ABC 01", "Balata", 100, null, 150],
+      [DAY, "Tahsilat", "TH-1", null, null, null, -60, 90],
     ]);
     // Without a word of the program's own the column says what it is in general.
     expect(accountStatementTemplate().source).toContain("İlgili kayıt");
@@ -751,7 +759,7 @@ describe("the statement's printout and file", () => {
     });
     expect(lira.fileName).toBe("hesap-dokumu-2026-11-01-2026-11-05.xlsx");
     expect(lira.tables[0]?.rows[0]).toEqual([
-      "2026-11-02",
+      DAY,
       "Borç",
       "IE000001",
       100,

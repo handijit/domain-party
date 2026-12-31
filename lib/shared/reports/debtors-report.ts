@@ -34,11 +34,13 @@ type DebtorsReportOptions = {
 
 const CURRENCY = /^[A-Z][A-Z0-9-]{2,7}$/;
 
-/** A phone as screens and prints write it ("0532 900 12 34"); a foreign one as it is stored. */
-const phoneSql = (column: string): string =>
-  `CASE WHEN ${column} LIKE '+90__________' THEN '0' || substr(${column}, 4, 3) || ' ' ||
+/** A phone as screens and prints write it ("0532 900 12 34"); one that is not Turkish as it was typed. */
+const phoneSql = (row: string): string => {
+  const column = `${row}.phone_e164`;
+  return `CASE WHEN ${column} LIKE '+90__________' THEN '0' || substr(${column}, 4, 3) || ' ' ||
           substr(${column}, 7, 3) || ' ' || substr(${column}, 10, 2) || ' ' || substr(${column}, 12, 2)
-        ELSE NULLIF(${column}, '') END`;
+        ELSE NULLIF(${row}.phone, '') END`;
+};
 
 /**
  * Borçlular ve yaşlandırma for `@handijitcom/report`: every account that owes, its balance split by
@@ -133,7 +135,7 @@ const debtorsReport = ({
             .join(",\n          ")}
         FROM open_debt GROUP BY account_id)
       SELECT a.id AS account_id, a.contact_id, a.code, c.name, c.name_sort, c.search,
-        ${phoneSql("c.phone_e164")} AS phone, a.currency,
+        ${phoneSql("c")} AS phone, a.currency,
         CASE a.currency ${currencies
           .map((code) => `WHEN '${code}' THEN '${currencyLabelOf(code)}'`)
           .join(" ")} END AS currency_label, aged.balance,

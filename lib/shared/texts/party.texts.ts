@@ -441,7 +441,7 @@ const PARTY_TEXTS = {
     party: "Tedarikçi",
     paid: "Ödenen",
     billed: "Alacak",
-    left: "Kalan",
+    left: "Bakiye",
     paidTotal: "Ödenen toplamı",
     billedTotal: "Alacak toplamı",
   },

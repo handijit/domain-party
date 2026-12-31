@@ -6,4 +6,8 @@ import { minorUnitOf } from "@handijitcom/tr-codes";
 const unitsOf = (amount: number, currency: string): number =>
   toNumber(amount, minorUnitOf(currency));
 
-export { unitsOf };
+/** A calendar day as a sheet's date cell: written GG.AA.YYYY, and sorted as a day. */
+const dayCell = (day: string | null): Date | null =>
+  day === null ? null : new Date(`${day}T00:00:00.000Z`);
+
+export { dayCell, unitsOf };

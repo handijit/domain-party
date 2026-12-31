@@ -36,6 +36,9 @@ import {
 } from "../../lib/index";
 import { account, contact } from "../support/fixtures";
 
+/** A day as a spreadsheet's date cell. */
+const day = (iso: string): Date => new Date(`${iso}T00:00:00.000Z`);
+
 const movement = (patch: Partial<Movement> = {}): Movement =>
   ({
     id: "m1",
@@ -522,7 +525,7 @@ describe("export tables", () => {
       "VIP",
       "",
       "",
-      "2012-04-23",
+      day("2012-04-23"),
       "Öğrenci, my_role",
       "Etkin",
       123.45,
@@ -544,10 +547,20 @@ describe("export tables", () => {
     const table = statementTable(statement);
     expect(table.columns[5]?.kind).toBe("money");
     expect(table.rows).toEqual([
-      ["2026-11-01", null, "Devreden bakiye", "", "", null, null, 10, "USD"],
       [
-        "2026-11-01",
-        "2026-12-01",
+        day("2026-11-01"),
+        null,
+        "Devreden bakiye",
+        "",
+        "",
+        null,
+        null,
+        10,
+        "USD",
+      ],
+      [
+        day("2026-11-01"),
+        day("2026-12-01"),
         "Fatura",
         "F-1",
         "Satış",
@@ -557,8 +570,8 @@ describe("export tables", () => {
         "USD",
       ],
       [
-        "2026-11-01",
-        "2026-12-01",
+        day("2026-11-01"),
+        day("2026-12-01"),
         "Tahsilat",
         "F-1",
         "Satış",
@@ -567,7 +580,7 @@ describe("export tables", () => {
         30,
         "USD",
       ],
-      ["2026-11-30", null, "Dönem toplamı", "", "", 25, 5, 30, "USD"],
+      [day("2026-11-30"), null, "Dönem toplamı", "", "", 25, 5, 30, "USD"],
     ]);
     const yen = statementTable({ ...statement, currency: "JPY", lines: [] });
     expect(yen.columns[5]?.kind).toBe("number");

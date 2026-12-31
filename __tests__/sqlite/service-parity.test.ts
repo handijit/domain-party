@@ -232,7 +232,7 @@ describe("the work order engine's customer account", () => {
           ])
         ).toEqual(
           movementsOf(table.tables[0]).map(([date, , debit, credit]) => [
-            (date as Date).toISOString().slice(0, 10),
+            date,
             debit === 0 ? null : debit,
             credit === 0 ? null : -(credit as number),
           ])

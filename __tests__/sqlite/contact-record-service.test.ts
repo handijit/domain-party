@@ -1323,6 +1323,16 @@ describe("a card's people and tags", () => {
     return { ...w, persons, account, addPerson: add, listPersons: list };
   };
 
+  test("a phone that is no Turkish number is kept and shown as it was typed", () => {
+    const { row, add, addPerson, listPersons } = people();
+    const card = add({ name: "Hans", phone: "+49 30 1234" });
+    expect(row(card as string)["phone"]).toBe("+49 30 1234");
+    addPerson({ account: card, name: "Greta", phone: "0850 12" });
+    expect(listPersons().rows).toMatchObject([
+      { name: "Greta", phone: "0850 12" },
+    ]);
+  });
+
   test("people are kept under the card's record, in Turkish order", () => {
     const { persons, account, addPerson, listPersons, add } = people();
     const zeki = addPerson({ account, name: "Zeki", phone: "0532 900 12 34" });

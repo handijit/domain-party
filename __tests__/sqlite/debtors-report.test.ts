@@ -64,6 +64,15 @@ const world = () => {
 };
 
 describe("the debtors report", () => {
+  test("a phone that is no Turkish number is written as it was typed", () => {
+    const { run, account, debt } = world();
+    debt(account("Hans", { phone: "+49 30 1234" }), 1_000, "2026-11-01");
+    const { rows } = run();
+    expect(
+      rows.find(({ values }) => values["name"] === "Hans")?.values["phone"]
+    ).toBe("+49 30 1234");
+  });
+
   test("splits each balance by how late it is; its rows are the ledger's debtors", () => {
     const { run, store } = world();
     const { rows, total, totals } = run();

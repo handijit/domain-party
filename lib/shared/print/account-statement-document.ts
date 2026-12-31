@@ -6,7 +6,7 @@ import { toUpperTr } from "@handijitcom/tr";
 import { minorUnitOf } from "@handijitcom/tr-codes";
 
 import { balanceInWords } from "../format/balance-words";
-import { unitsOf } from "../io/units";
+import { dayCell, unitsOf } from "../io/units";
 import { statementRowDetail } from "../ledger/customer-statement";
 import type {
   CustomerStatement,
@@ -209,9 +209,9 @@ const accountStatementTemplate = ({
     `{{#if isSupplier}}${text(supplierWord)}{{else}}${text(word)}{{/if}}`;
   /** A piece of the table only a statement with payment days has. */
   const whenDue = (cell: string): string => `{{#if hasDueDays}}${cell}{{/if}}`;
-  /** A number or a plate stays on one line, unless the payment days need the page's width too. */
+  /** A number or a plate stays on one line. */
   const unbroken = (cell: string, look = "white-space:nowrap"): string =>
-    `{{#if hasDueDays}}<td>${cell}</td>{{else}}<td style="${look}">${cell}</td>{{/if}}`;
+    `<td style="${look}">${cell}</td>`;
   const whenAbout = (cell: string): string => `{{#if has.about}}${cell}{{/if}}`;
   const whenDescribed = (cell: string): string =>
     `{{#if has.description}}${cell}{{/if}}`;
@@ -277,7 +277,7 @@ type AccountStatementFileInput = Pick<
 
 /**
  * The customer's statement as an Excel file: its name and its one sheet, with the columns of the paper.
- * Every amount is a number, to be added and sorted; what was paid is below zero; what is left is below zero when it is the other side that owes it.
+ * Every day is a date and every amount a number, to be added and sorted; what was paid is below zero; what is left is below zero when it is the other side that owes it.
  */
 const accountStatementFile = ({
   statement,
@@ -305,11 +305,11 @@ const accountStatementFile = ({
     about?: string;
     description?: string;
     dueOn?: string | null;
-  }): (string | null)[] => [
+  }): (string | Date | null)[] => [
     cells.no || null,
     ...(has.about ? [cells.about || null] : []),
     ...(has.description ? [cells.description || null] : []),
-    ...(isDated ? [cells.dueOn ?? null] : []),
+    ...(isDated ? [dayCell(cells.dueOn ?? null)] : []),
   ];
   // Empty, as on the screen and the paper: a payment owes nothing, it does not owe 0,00.
   const written = (amount: number): number | null =>
@@ -350,7 +350,7 @@ const accountStatementFile = ({
           ...statement.rows.map((row) => {
             const { type, no, about, description } = statementRowDetail(row);
             return [
-              row.date,
+              dayCell(row.date),
               type,
               ...between({
                 no,
